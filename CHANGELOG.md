@@ -37,7 +37,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `[New] Guides [beta]: JavaScript: basics` throws. Prose like
   `Guides [beta]: JavaScript: basics` in any field, or
   `[Beta]: JavaScript: basics` as a title, section or link title, or notes, does
-  not throw. The check reads each field once.
+  not throw. It also throws on some text that is not a link and passed on 0.1.1,
+  erring on the safe side: a match inside a code span or an unclosed link, a
+  backslash-escaped link (`\[x](javascript:a)`), a `<` followed by a tab, and a
+  `](` with no `[` before it (see README Security). The check reads each field
+  once.
 - `generateLlmsText` collapses line breaks in linear time. A long run of spaces
   or tabs without a line break (100,000 characters took about 5 seconds) is now
   read once; the output is unchanged.
