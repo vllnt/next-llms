@@ -31,6 +31,14 @@ const MAX_DECODE_PASSES = 8;
 /** U+10FFFF; a larger character reference decodes to U+FFFD. */
 const MAX_CODE_POINT = 1_114_111;
 const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
+/**
+ * The start of a link destination inside notes: after `](` (inline link or
+ * image, also with a `<...>` destination) or after a `<` that is not followed by
+ * a space (autolink), up to the next `(`, `)`, `<` or `>`.
+ */
+const NOTES_LINK_DESTINATION = /(?:\]\(\s*<?|<(?! ))([^()<>]*)/g;
+/** A backslash escape, which a Markdown renderer removes in a link destination. */
+const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
 /** Decode one RENDERER_ESCAPE or ATTRIBUTE_REFERENCE match. */
 function decodeCharacter(encoded: string): string {
@@ -106,25 +114,43 @@ function requiredLine(value: unknown, label: string): string {
   return singleLine(value);
 }
 
-function renderUrl(url: unknown): string {
-  const text = requiredLine(url, "link url");
-  if (startsWithUnsafeScheme(text)) {
+/** Throw when `url` is, or decodes to, a `javascript:`, `data:` or `vbscript:` URL. */
+function assertSafeScheme(url: string, label: string): void {
+  if (startsWithUnsafeScheme(url)) {
     throw new TypeError(
-      "link url must not use a javascript:, data: or vbscript: scheme",
+      `${label} must not use a javascript:, data: or vbscript: scheme`,
     );
   }
-  const problem = encodedSchemeProblem(text);
+  const problem = encodedSchemeProblem(url);
   if (problem === "encoded") {
     throw new TypeError(
-      "link url must not spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+      `${label} must not spell a javascript:, data: or vbscript: scheme with character references or percent-escapes`,
     );
   }
   if (problem === "too-deep") {
     throw new TypeError(
-      "link url must not nest character references or percent-escapes more than 8 levels deep",
+      `${label} must not nest character references or percent-escapes more than 8 levels deep`,
     );
   }
+}
+
+function renderUrl(url: unknown): string {
+  const text = requiredLine(url, "link url");
+  assertSafeScheme(text, "link url");
   return text.replaceAll(/[\s()<>\\]/g, encodeUrlCharacter);
+}
+
+/** Single-line notes whose Markdown links pass the same scheme check as a link url. */
+function renderNotes(notes: string): string {
+  const text = singleLine(notes);
+  // Check every match; the first unsafe one throws.
+  Array.from(text.matchAll(NOTES_LINK_DESTINATION), ([, destination = ""]) => {
+    assertSafeScheme(
+      destination.replaceAll(BACKSLASH_ESCAPE, "$1"),
+      "link in notes",
+    );
+  });
+  return text;
 }
 
 function renderLink(link: LlmsLink): string {
@@ -133,7 +159,7 @@ function renderLink(link: LlmsLink): string {
     String.raw`\$&`,
   );
   const base = `- [${title}](${renderUrl(link.url)})`;
-  const notes = link.notes ? singleLine(link.notes) : "";
+  const notes = link.notes ? renderNotes(link.notes) : "";
   return notes ? `${base}: ${notes}` : base;
 }
 
@@ -155,7 +181,8 @@ function renderSection(section: LlmsSection): string {
  * @throws {TypeError} When a title or link URL is blank, or a URL uses a
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
- * nested more than 8 levels deep. Line breaks inside titles,
+ * nested more than 8 levels deep. The same applies to a Markdown link,
+ * image or autolink inside `notes`. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
  * are percent-encoded, so values cannot inject Markdown structure.

@@ -562,7 +562,7 @@ describe("agent-first documentation", () => {
               line.includes(`\`${body}\``),
           ),
     );
-    expect(messages).toHaveLength(7);
+    expect(messages).toHaveLength(10);
     expect(responses.map(([status]) => status).toSorted()).toEqual([400, 404]);
     expect(missingMessages).toEqual([]);
     expect(missingResponses).toEqual([]);

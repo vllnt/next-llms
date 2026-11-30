@@ -236,6 +236,88 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // A Markdown renderer turns links in notes into live links too: inline links
+  // and images (`](`), autolinks (`<`), with backslash escapes and references
+  // decoded in the destination.
+  it.each([
+    [
+      "see [x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    ["![x](data:text/html,x)", "use a javascript:, data: or vbscript: scheme"],
+    ["[x]( <VBScript:x>)", "use a javascript:, data: or vbscript: scheme"],
+    ["<javascript:alert(1)>", "use a javascript:, data: or vbscript: scheme"],
+    [
+      "[x](< javascript:alert(1)>)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      String.raw`[x](javascript\:alert(1))`,
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[a [b](javascript:x)](/ok.md)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[ok](/ok.md) [x](\tjavascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[x](&#10&#54;;avascript:alert(1))",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "<javascript&colon;alert(1)>",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "[x](javascript%3Aalert(1))",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "[x](javascript%2525252525252525253A)",
+      "nest character references or percent-escapes more than 8 levels deep",
+    ],
+  ])("rejects the unsafe link in notes %j", (notes, reason) => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        sections: [
+          { title: "S", links: [{ title: "L", url: "/l.md", notes }] },
+        ],
+      }),
+    ).toThrow(new TypeError(`link in notes must not ${reason}`));
+  });
+
+  it("keeps notes text and safe links in notes unchanged", () => {
+    const notes = [
+      "Never use javascript:alert(1) or data: URLs",
+      "See [docs](https://example.com/a_(b)) and <https://example.com>",
+      "![logo](/logo.png) & *more* `code` a < b > c",
+      "[x] (javascript:alert(1)) is not a link",
+      "[x](/docs/javascript&colon;x.md)",
+      "a < data: b, and a <b> tag",
+    ];
+    const out = generateLlmsText({
+      title: "T",
+      sections: [
+        {
+          title: "S",
+          links: notes.map((note) => ({
+            title: "L",
+            url: "/l.md",
+            notes: note,
+          })),
+        },
+      ],
+    });
+
+    expect(out).toBe(
+      `# T\n\n## S\n\n${notes.map((note) => `- [L](/l.md): ${note}`).join("\n")}`,
+    );
+  });
+
   describe("randomized encodings (seeded)", () => {
     const pick = randomIndex(20_261_130);
 

@@ -42,8 +42,9 @@ schemes once decoded: the check decodes character references (`&colon;`,
 renderers do (a reference needs its `;`), and after each layer also as a browser
 reads an `href` (a numeric reference needs no `;`). It stops once the start of
 the URL fixes its scheme (`/`, `?`, `#` or another scheme's `:`), and a `url`
-still changing after 8 layers throws too. `details` is free-form markdown and is
-emitted unchanged.
+still changing after 8 layers throws too. Markdown links, images and autolinks
+inside `notes` (after `](` or `<`) get the same check; the rest of `notes` is
+not escaped. `details` is free-form markdown and is emitted unchanged.
 
 ### `LlmsConfig`
 
