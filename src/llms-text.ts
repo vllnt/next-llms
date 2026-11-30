@@ -30,7 +30,9 @@ const NAMED_REFERENCES: Readonly<Record<string, string>> = {
 const MAX_DECODE_PASSES = 8;
 /** U+10FFFF; a larger character reference decodes to U+FFFD. */
 const MAX_CODE_POINT = 1_114_111;
-const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
+/** A run of whitespace, and a line break that may be inside it. */
+const WHITESPACE_RUN = /\s+/g;
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
 /**
  * A link destination inside a text field: after `](` (inline link or image),
  * also with a `<...>` destination, or after a `<` that is not followed by a
@@ -43,12 +45,23 @@ const LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))([^()<>\]]*)/g;
 /** LINK_DESTINATION, plus a destination after `]:` (reference definition). */
 const LINK_OR_DEFINITION_DESTINATION = /(?:\][(:]\s*<?\s*|<(?! ))([^()<>\]]*)/g;
 /**
- * Text that can begin a reference definition: a `[` at the start, after only
- * whitespace and blockquote or list markers. Markdown reads a definition only
- * at the start of a line, so `> [1]: url` in the summary creates one for the
- * whole document while `Guides [beta]: basics` is plain text.
+ * A summary that can begin a reference definition: a `[` at the start, after
+ * only whitespace and blockquote or list markers. Markdown reads a definition
+ * only at the start of a line, so `> [1]: url` creates one for the whole
+ * document while `Guides [beta]: basics` is plain text. The summary is the only
+ * field written at the start of a line (titles follow `#`, link titles sit
+ * inside `[...]` and notes follow `- [title](url): `); RUN_BEFORE_BRACKET
+ * covers a block that a renderer starts mid-line.
  */
 const DEFINITION_LINE_START = /^[\s>*+\-\d.)]*\[/;
+/**
+ * A run of whitespace and blockquote or list markers right before a `[`, read
+ * from its first character (the lookahead capture is not re-entered), so the
+ * scan is linear. When the run holds a `>`, a definition can start there:
+ * marked starts a new block right after the `>` that closes an HTML block
+ * (`<!X`, `<?`, `<![CDATA[`) left open earlier, even mid-line.
+ */
+const RUN_BEFORE_BRACKET = /(?<![\s>*+\-\d.)])(?=([\s>*+\-\d.)]+))\1\[/g;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
@@ -113,9 +126,15 @@ function encodeUrlCharacter(character: string): string {
   return encodeURIComponent(character);
 }
 
-/** Collapse line breaks so a value cannot start a new Markdown block. */
+/**
+ * Collapse each whitespace run that holds a line break to one space, so a
+ * value cannot start a new Markdown block. Matching whole runs reads each
+ * character once.
+ */
 function singleLine(value: string): string {
-  return value.replaceAll(LINE_BREAKS, " ").trim();
+  return value
+    .replaceAll(WHITESPACE_RUN, (run) => (LINE_BREAK.test(run) ? " " : run))
+    .trim();
 }
 
 /** Single-line value that must be a non-blank string. */
@@ -153,12 +172,26 @@ function renderUrl(url: unknown): string {
 }
 
 /**
- * Return single-line `text` after checking each Markdown link, image,
- * autolink or line-start reference definition in it like a link url; `label`
- * names the field in the error.
+ * Whether `text` can hold a reference definition: after a `>` that may close
+ * an HTML block, or, when `text` starts a line (the summary), at its start.
  */
-function checkLinks(text: string, label: string): string {
-  const pattern = DEFINITION_LINE_START.test(text)
+function canHoldDefinition(text: string, startsLine: boolean): boolean {
+  return (
+    (startsLine && DEFINITION_LINE_START.test(text)) ||
+    [...text.matchAll(RUN_BEFORE_BRACKET)].some(([, run = ""]) =>
+      run.includes(">"),
+    )
+  );
+}
+
+/**
+ * Return single-line `text` after checking each Markdown link, image,
+ * autolink or reference definition that can start in it like a link url;
+ * `label` names the field in the error, and `startsLine` is true for the
+ * summary, the only field written at the start of a line.
+ */
+function checkLinks(text: string, label: string, startsLine = false): string {
+  const pattern = canHoldDefinition(text, startsLine)
     ? LINK_OR_DEFINITION_DESTINATION
     : LINK_DESTINATION;
   // Check every match; the first unsafe one throws.
@@ -201,12 +234,14 @@ function renderSection(section: LlmsSection): string {
  * @throws {TypeError} When a title or link URL is blank, or a URL uses a
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
- * nested more than 8 levels deep. The same applies to a Markdown link,
- * image, autolink or line-start reference definition inside the title,
- * summary, a section or link title, or notes; `details` and raw HTML are not checked. Line breaks inside titles,
- * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
- * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
- * are percent-encoded, so values cannot inject Markdown structure.
+ * nested more than 8 levels deep. The same applies to a Markdown link, image
+ * or autolink inside the title, summary, a section or link title, or notes,
+ * and to a reference definition that starts the summary or follows a `>`
+ * (which can close an HTML block); `details` and raw HTML are not checked.
+ * Line breaks inside titles, summaries and notes are collapsed to spaces, `[`,
+ * `]` and `\` in link titles are backslash-escaped, and whitespace, `(`, `)`,
+ * `<`, `>` and `\` in URLs are percent-encoded, so values cannot inject
+ * Markdown structure.
  * @see https://llmstxt.org
  *
  * @example
@@ -224,7 +259,7 @@ export function generateLlmsText(config: LlmsConfig): string {
   return [
     `# ${checkLinks(requiredLine(config.title, "title"), "link in title")}`,
     ...(config.summary
-      ? [`> ${checkLinks(singleLine(config.summary), "link in summary")}`]
+      ? [`> ${checkLinks(singleLine(config.summary), "link in summary", true)}`]
       : []),
     ...(config.details ? [config.details] : []),
     ...(config.sections ?? []).map(renderSection),
