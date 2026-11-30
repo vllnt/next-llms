@@ -318,6 +318,7 @@ describe("generateLlmsText", () => {
       "![logo](/logo.png) & *more* `code` a < b > c",
       "[x] (javascript:alert(1)) is not a link",
       "[x](/docs/javascript&colon;x.md)",
+      "[ok]: https://example.com",
       "a < data: b, and a <b> tag",
     ];
     const out = generateLlmsText({
@@ -355,6 +356,13 @@ describe("generateLlmsText", () => {
         optional: [{ title: text, url: "/l.md" }],
       }),
     ],
+    [
+      "notes",
+      (text) => ({
+        title: "T",
+        optional: [{ title: "L", url: "/l.md", notes: text }],
+      }),
+    ],
   ];
 
   it.each(
@@ -375,6 +383,25 @@ describe("generateLlmsText", () => {
         [
           "<javascript%2525252525252525253A>",
           "nest character references or percent-escapes more than 8 levels deep",
+        ],
+        // A reference definition: `> [1]: ...` in the summary is a real one,
+        // and `[x][1]` in any field then links to it.
+        [
+          "[1]: javascript:alert(1)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "[1]:\tdata:text/html,x",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "[1]: JAVASCRIPT:alert(1)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        ["[1]: <VBScript:x>", "use a javascript:, data: or vbscript: scheme"],
+        [
+          "[1]: javascript&colon;alert(1)",
+          "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
         ],
       ].map(([text = "", reason = ""]) => ({ field, text, config, reason })),
     ),
@@ -398,6 +425,26 @@ describe("generateLlmsText", () => {
       }),
     ).toBe(`# ${text}\n\n> ${text}\n\n## ${text}`);
   });
+
+  it.each(["[ok]: https://example.com", "[ok]:\t</docs/a.md> see [x][ok]"])(
+    "keeps the safe reference definition %j in every field",
+    (text) => {
+      expect(
+        generateLlmsText({
+          title: text,
+          summary: text,
+          sections: [
+            {
+              title: text,
+              links: [{ title: text, url: "/l.md", notes: text }],
+            },
+          ],
+        }),
+      ).toBe(
+        `# ${text}\n\n> ${text}\n\n## ${text}\n\n- [${text.replaceAll(/[[\]]/g, String.raw`\$&`)}](/l.md): ${text}`,
+      );
+    },
+  );
 
   it("passes raw HTML through unchanged; renderers must disable or sanitize it", () => {
     const html = '<img src=x onerror="alert(1)">';

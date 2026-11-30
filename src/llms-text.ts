@@ -32,12 +32,14 @@ const MAX_DECODE_PASSES = 8;
 const MAX_CODE_POINT = 1_114_111;
 const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
 /**
- * The start of a link destination inside a text field: after `](` (inline link or
- * image, also with a `<...>` destination) or after a `<` that is not followed by
- * a space (autolink), up to the next `(`, `)`, `<` or `>`. The destination is
- * read in a lookahead so a `]` in it can still start the next match.
+ * The start of a link destination inside a text field: after `](` (inline link
+ * or image), after `]:` (reference definition, which `> [1]: url` in the
+ * summary creates for the whole document), both also with a `<...>`
+ * destination, or after a `<` that is not followed by a space (autolink), up
+ * to the next `(`, `)`, `<` or `>`. The destination is read in a lookahead so a
+ * `]` in it can still start the next match.
  */
-const LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
+const LINK_DESTINATION = /(?:\][(:]\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
@@ -142,8 +144,8 @@ function renderUrl(url: unknown): string {
 }
 
 /**
- * Return single-line `text` after checking each Markdown link, image or
- * autolink in it like a link url; `label` names the field in the error.
+ * Return single-line `text` after checking each Markdown link, image,
+ * autolink or reference definition in it like a link url; `label` names the field in the error.
  */
 function checkLinks(text: string, label: string): string {
   // Check every match; the first unsafe one throws.
@@ -187,7 +189,7 @@ function renderSection(section: LlmsSection): string {
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
  * nested more than 8 levels deep. The same applies to a Markdown link,
- * image or autolink inside the title, summary, a section or link title, or
+ * image, autolink or reference definition inside the title, summary, a section or link title, or
  * notes; `details` and raw HTML are not checked. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
