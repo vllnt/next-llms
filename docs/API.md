@@ -36,8 +36,10 @@ Escaping and validation: line breaks in titles, summary and notes collapse to a
 space; `[`, `]` and `\` in link titles are backslash-escaped; whitespace, `(`,
 `)`, `<`, `>` and `\` in URLs are percent-encoded. A blank `title`, section
 title, link title or link `url`, or a `url` using `javascript:`, `data:` or
-`vbscript:`, throws a `TypeError`. `details` is free-form markdown and is
-emitted unchanged.
+`vbscript:`, throws a `TypeError`. The scheme check first decodes character
+references (`&colon;`, `&#58;`, `&#x3A;`) and percent-escapes (`%3A`), nested
+ones too, because Markdown renderers decode references in link destinations.
+`details` is free-form markdown and is emitted unchanged.
 
 ### `LlmsConfig`
 

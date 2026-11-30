@@ -131,6 +131,66 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // Markdown renderers decode character references in link destinations, an
+  // HTML parser decodes them again in a raw href, and some renderers decode
+  // percent-escapes, so each form below can turn into a live unsafe scheme.
+  it.each([
+    "javascript&colon;alert(1)",
+    "&#106;avascript:alert(1)",
+    "javascript&#58;alert(1)",
+    "&#x6A;avascript:alert(1)",
+    "&#X6a;avascript&#X3A;alert(1)",
+    "javascript&#0000058;alert(1)",
+    "javascript&#58alert(1)",
+    "&#106&#97vascript:alert(1)",
+    "java&Tab;script:alert(1)",
+    "java&NewLine;script:alert(1)",
+    "java&#9;script:alert(1)",
+    "&#32;javascript:alert(1)",
+    "javascript&amp;colon;alert(1)",
+    "javascript&amp;#58;alert(1)",
+    "javascript%3Aalert(1)",
+    "%6Aavascript:alert(1)",
+    "javascript%26colon;alert(1)",
+    "javascript%2526%2358;alert(1)",
+    "data&colon;text/html,x",
+    "vbscript&#x3a;x",
+    // Encoded 10 layers deep: rejected once 8 decoding passes are used up.
+    "javascript%2525252525252525253Aalert(1)",
+  ])("rejects the encoded unsafe URL %j", (url) => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        sections: [{ title: "S", links: [{ title: "L", url }] }],
+      }),
+    ).toThrow(
+      new TypeError(
+        "link url must not use a javascript:, data: or vbscript: scheme",
+      ),
+    );
+  });
+
+  it("keeps URLs whose references or escapes do not form an unsafe scheme", () => {
+    const urls = [
+      "/a?x=1&y=2",
+      "/a?x=1&amp;y=2",
+      "/docs/javascript&colon;x.md",
+      "https://example.com/?next=javascript%3Ax",
+      "/p%2525q.md",
+      "&#1114112;javascript:x",
+    ];
+    const out = generateLlmsText({
+      title: "T",
+      sections: [
+        { title: "S", links: urls.map((url) => ({ title: "L", url })) },
+      ],
+    });
+
+    expect(out).toBe(
+      `# T\n\n## S\n\n${urls.map((url) => `- [L](${url})`).join("\n")}`,
+    );
+  });
+
   it("ends the output with details' trailing newline only when no section follows", () => {
     const link = { title: "L", url: "/l.md" };
     expect(generateLlmsText({ title: "T", details: "Prose\n" })).toBe(
