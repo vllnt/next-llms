@@ -43,15 +43,15 @@ renderers do (a reference needs its `;`), and after each layer also as a browser
 reads an `href` (a numeric reference needs no `;`). It stops once the start of
 the URL fixes its scheme (`/`, `?`, `#` or another scheme's `:`), and a `url`
 still changing after 8 layers throws too. Markdown links, images, autolinks and
-reference definitions (after `](` or `<`, and after `]:` when the field starts
-with `[`, optionally after whitespace, `>` or list markers, since Markdown reads
-a definition only at the start of a line) inside `title`, `summary`, section and
-link titles and `notes` get the same check, also inside a code span or an
-unclosed link, and throw `link in {field} must not ...`; the rest of the text is
-not escaped. `details` is free-form markdown and is emitted unchanged, without
-this check. Raw HTML in any field is passed through unchecked: a scheme check
-cannot stop `<img src=x onerror=...>`, so render the output with HTML disabled
-or sanitized.
+reference definitions (after `](` or `<`, and after `]:` when the summary starts
+with `[`, optionally after whitespace, `>` or list markers: Markdown reads a
+definition only at the start of a line, and the summary is the only field that
+starts one) inside `title`, `summary`, section and link titles and `notes` get
+the same check, also inside a code span or an unclosed link, and throw
+`link in {field} must not ...`; the rest of the text is not escaped. `details`
+is free-form markdown and is emitted unchanged, without this check. Raw HTML in
+any field is passed through unchecked: a scheme check cannot stop
+`<img src=x onerror=...>`, so render the output with HTML disabled or sanitized.
 
 ### `LlmsConfig`
 

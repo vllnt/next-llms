@@ -30,7 +30,9 @@ const NAMED_REFERENCES: Readonly<Record<string, string>> = {
 const MAX_DECODE_PASSES = 8;
 /** U+10FFFF; a larger character reference decodes to U+FFFD. */
 const MAX_CODE_POINT = 1_114_111;
-const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
+/** A run of whitespace, and a line break that may be inside it. */
+const WHITESPACE_RUN = /\s+/g;
+const LINE_BREAK = /[\n\r\u2028\u2029]/;
 /**
  * A link destination inside a text field: after `](` (inline link or image),
  * also with a `<...>` destination, or after a `<` that is not followed by a
@@ -43,10 +45,12 @@ const LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))([^()<>\]]*)/g;
 /** LINK_DESTINATION, plus a destination after `]:` (reference definition). */
 const LINK_OR_DEFINITION_DESTINATION = /(?:\][(:]\s*<?\s*|<(?! ))([^()<>\]]*)/g;
 /**
- * Text that can begin a reference definition: a `[` at the start, after only
- * whitespace and blockquote or list markers. Markdown reads a definition only
- * at the start of a line, so `> [1]: url` in the summary creates one for the
- * whole document while `Guides [beta]: basics` is plain text.
+ * A summary that can begin a reference definition: a `[` at the start, after
+ * only whitespace and blockquote or list markers. Markdown reads a definition
+ * only at the start of a line, so `> [1]: url` creates one for the whole
+ * document while `Guides [beta]: basics` is plain text. The summary is the only
+ * field that starts a line: titles follow `#`, link titles sit inside `[...]`
+ * and notes follow `- [title](url): `.
  */
 const DEFINITION_LINE_START = /^[\s>*+\-\d.)]*\[/;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
@@ -113,9 +117,15 @@ function encodeUrlCharacter(character: string): string {
   return encodeURIComponent(character);
 }
 
-/** Collapse line breaks so a value cannot start a new Markdown block. */
+/**
+ * Collapse each whitespace run that holds a line break to one space, so a
+ * value cannot start a new Markdown block. Matching whole runs reads each
+ * character once.
+ */
 function singleLine(value: string): string {
-  return value.replaceAll(LINE_BREAKS, " ").trim();
+  return value
+    .replaceAll(WHITESPACE_RUN, (run) => (LINE_BREAK.test(run) ? " " : run))
+    .trim();
 }
 
 /** Single-line value that must be a non-blank string. */
@@ -153,19 +163,31 @@ function renderUrl(url: unknown): string {
 }
 
 /**
- * Return single-line `text` after checking each Markdown link, image,
- * autolink or line-start reference definition in it like a link url; `label`
- * names the field in the error.
+ * Return single-line `text` after checking each Markdown link, image or
+ * autolink in it (and, with LINK_OR_DEFINITION_DESTINATION, each reference
+ * definition) like a link url; `label` names the field in the error.
  */
-function checkLinks(text: string, label: string): string {
-  const pattern = DEFINITION_LINE_START.test(text)
-    ? LINK_OR_DEFINITION_DESTINATION
-    : LINK_DESTINATION;
+function checkLinks(
+  text: string,
+  label: string,
+  pattern = LINK_DESTINATION,
+): string {
   // Check every match; the first unsafe one throws.
   Array.from(text.matchAll(pattern), ([, destination = ""]) => {
     assertSafeScheme(destination.replaceAll(BACKSLASH_ESCAPE, "$1"), label);
   });
   return text;
+}
+
+/** checkLinks for the summary, which can also begin a reference definition. */
+function checkSummaryLinks(text: string): string {
+  return checkLinks(
+    text,
+    "link in summary",
+    DEFINITION_LINE_START.test(text)
+      ? LINK_OR_DEFINITION_DESTINATION
+      : LINK_DESTINATION,
+  );
 }
 
 function renderLink(link: LlmsLink): string {
@@ -202,8 +224,8 @@ function renderSection(section: LlmsSection): string {
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
  * nested more than 8 levels deep. The same applies to a Markdown link,
- * image, autolink or line-start reference definition inside the title,
- * summary, a section or link title, or notes; `details` and raw HTML are not checked. Line breaks inside titles,
+ * image or autolink inside the title, summary, a section or link title, or
+ * notes, and to a reference definition that starts the summary; `details` and raw HTML are not checked. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
  * are percent-encoded, so values cannot inject Markdown structure.
@@ -224,7 +246,7 @@ export function generateLlmsText(config: LlmsConfig): string {
   return [
     `# ${checkLinks(requiredLine(config.title, "title"), "link in title")}`,
     ...(config.summary
-      ? [`> ${checkLinks(singleLine(config.summary), "link in summary")}`]
+      ? [`> ${checkSummaryLinks(singleLine(config.summary))}`]
       : []),
     ...(config.details ? [config.details] : []),
     ...(config.sections ?? []).map(renderSection),

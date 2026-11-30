@@ -17,6 +17,11 @@ function randomIndex(seed: number): (size: number) => number {
   };
 }
 
+/** The line-break collapse before it was made linear, as a reference. */
+function collapseLikeOriginal(value: string): string {
+  return value.replaceAll(/\s*[\n\r\u2028\u2029]+\s*/g, " ").trim();
+}
+
 function codeOf(character: string): number {
   return character.codePointAt(0) ?? 0;
 }
@@ -384,25 +389,6 @@ describe("generateLlmsText", () => {
           "<javascript%2525252525252525253A>",
           "nest character references or percent-escapes more than 8 levels deep",
         ],
-        // A reference definition: `> [1]: ...` in the summary is a real one,
-        // and `[x][1]` in any field then links to it.
-        [
-          "[1]: javascript:alert(1)",
-          "use a javascript:, data: or vbscript: scheme",
-        ],
-        [
-          "[1]:\tdata:text/html,x",
-          "use a javascript:, data: or vbscript: scheme",
-        ],
-        [
-          "[1]: JAVASCRIPT:alert(1)",
-          "use a javascript:, data: or vbscript: scheme",
-        ],
-        ["[1]: <VBScript:x>", "use a javascript:, data: or vbscript: scheme"],
-        [
-          "[1]: javascript&colon;alert(1)",
-          "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
-        ],
       ].map(([text = "", reason = ""]) => ({ field, text, config, reason })),
     ),
   )(
@@ -466,7 +452,13 @@ describe("generateLlmsText", () => {
     },
   );
 
+  // A reference definition: `> [1]: ...` in the summary is a real one, and
+  // `[x][1]` in any field then links to it.
   it.each([
+    "[1]: javascript:alert(1)",
+    "[1]:\tdata:text/html,x",
+    "[1]: JAVASCRIPT:alert(1)",
+    "[1]: <VBScript:x>",
     "> [1]: javascript:alert(1)",
     "- [1]: javascript:alert(1)",
     "1. [1]: javascript:alert(1)",
@@ -486,14 +478,81 @@ describe("generateLlmsText", () => {
     },
   );
 
+  it("rejects an encoded reference definition in the summary", () => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        summary: "[1]: javascript&colon;alert(1)",
+      }),
+    ).toThrow(
+      new TypeError(
+        "link in summary must not spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+      ),
+    );
+  });
+
+  // Only the summary line can hold a reference definition: titles are
+  // headings, link titles are escaped inside `[...]`, and notes follow
+  // `- [title](url): `, so `]:` there is plain text.
+  it.each(
+    FIELD_CONFIGS.filter(([field]) => field !== "summary").flatMap(
+      ([field, config]) =>
+        [
+          "[Beta]: JavaScript: basics",
+          "[1]: javascript:alert(1)",
+          "[1]:\tdata:text/html,x",
+        ].map((text) => ({ field, text, config })),
+    ),
+  )("writes the $field $text as text", ({ field, config, text }) => {
+    expect(generateLlmsText(config(text))).toContain(
+      field === "link title"
+        ? text.replaceAll(/[[\]]/g, String.raw`\$&`)
+        : text,
+    );
+  });
+
   it.each([
     ["]: after [", `[${"]:".repeat(50_000)}`],
     ["](", "](".repeat(50_000)],
-    ["<", "<a".repeat(50_000)],
+    ["]:%2 after [", `[${"]:%2".repeat(25_000)}`],
   ])("checks a 100,000-character field of %s in linear time", (_, summary) => {
     const start = performance.now();
     generateLlmsText({ title: "T", summary });
     expect(performance.now() - start).toBeLessThan(500);
+  });
+
+  it.each([
+    ["spaces", `a${" ".repeat(100_000)}b`],
+    ["spaces and tabs", `a${" \t".repeat(50_000)}b`],
+  ])(
+    "keeps a 100,000-character run of %s without a line break, in linear time",
+    (_, text) => {
+      const start = performance.now();
+      const out = generateLlmsText({ title: text, summary: text });
+      expect(performance.now() - start).toBeLessThan(500);
+      expect(out).toBe(`# ${text}\n\n> ${text}`);
+    },
+  );
+
+  it("collapses whitespace around line breaks as the original pattern did", () => {
+    const pick = randomIndex(20_261_201);
+    const parts = [" ", "\t", "\n", "\r", "\u2028", "\u2029", "\u00A0", "a"];
+    const texts = Array.from({ length: 5000 }, () =>
+      Array.from(
+        { length: pick(16) },
+        () => parts[pick(parts.length)] ?? "",
+      ).join(""),
+    );
+    expect(
+      texts.map((text) =>
+        generateLlmsText({ title: `t${text}`, summary: `s${text}` }),
+      ),
+    ).toEqual(
+      texts.map(
+        (text) =>
+          `# ${collapseLikeOriginal(`t${text}`)}\n\n> ${collapseLikeOriginal(`s${text}`)}`,
+      ),
+    );
   });
 
   it("passes raw HTML through unchanged; renderers must disable or sanitize it", () => {
