@@ -17,16 +17,18 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - `generateLlmsText` now applies the same check to Markdown links, images,
   autolinks inside `title`, `summary`, section and link titles and a link's
   `notes` (`[x](javascript:alert(1))`, `<data:...>`), and to a reference
-  definition that starts the summary (`[1]: javascript:...`), which were written
+  definition that can start a block (`[1]: javascript:...`), which were written
   out as-is. They throw a `TypeError` that starts with
   `link in {field} must not`; the rest of the text is still not escaped.
   `details` stays raw Markdown, and raw HTML is still passed through. A `]:`
-  counts as a reference definition only when the summary starts with `[` (after
-  optional whitespace, `>` or list markers): Markdown reads one only at the
-  start of a line, and the summary is the only field that starts one. So prose
-  like `Guides [beta]: JavaScript: basics` or `[Beta]: JavaScript: basics` as a
-  title, section or link title, or notes does not throw. The check reads each
-  field once.
+  counts as a reference definition only where a block can start: at the start of
+  the summary, the only field written at the start of a line, or right after a
+  `>` in any field, because marked starts a new block after the `>` that closes
+  an HTML block (`<!X`, `<?`, `<![CDATA[`) left open by `details`, even mid-line
+  (both also after whitespace, `>` or list markers). So prose like
+  `Guides [beta]: JavaScript: basics` in any field, or
+  `[Beta]: JavaScript: basics` as a title, section or link title, or notes, does
+  not throw. The check reads each field once.
 - `generateLlmsText` collapses line breaks in linear time. A long run of spaces
   or tabs without a line break (100,000 characters took about 5 seconds) is now
   read once; the output is unchanged.

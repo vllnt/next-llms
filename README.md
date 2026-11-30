@@ -227,8 +227,9 @@ pnpm test:coverage  # enforced 100% on covered files
   (`javascript&colon;`, `&#10&#54;;avascript:`) or percent-escapes
   (`javascript%3A`), or is nested more than 8 levels deep. Markdown links,
   images and autolinks inside `title`, `summary`, section and link titles and
-  `notes`, and a reference definition (`[1]: url`) that starts the summary
-  (also after `>` or list markers), get the same check (also inside a code span or an unclosed link);
+  `notes`, and a reference definition (`[1]: url`) that starts the summary or
+  follows a `>` in any field (also after whitespace, `>` or list markers; a `>`
+  can close an HTML block that `details` left open), get the same check (also inside a code span or an unclosed link);
   the rest of the text is not escaped. `details` is raw Markdown and is not
   checked. Raw HTML in any field is passed through unchecked (a scheme check
   cannot stop `<img src=x onerror=...>`), so render `llms.txt` with HTML

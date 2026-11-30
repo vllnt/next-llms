@@ -511,6 +511,70 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // marked starts a new block right after the `>` that closes an HTML block
+  // (`<!X`, `<?`, `<![CDATA[`) left open by `details`, even mid-line, so a
+  // later field can hold a reference definition there.
+  it.each(
+    [
+      ["<!X", "x>"],
+      ["<!DOCTYPE html", ">"],
+      ["<?", "?>"],
+      ["<?xml", "?>"],
+      ["<![CDATA[", "]]>"],
+      ["<!X", "</pre>"],
+      ["<!X", "-->"],
+    ].flatMap(([details = "", closer = ""]) =>
+      (["section title", "notes"] as const).map((field) => ({
+        details,
+        field,
+        text: `${closer}[1]: javascript:alert(1)`,
+      })),
+    ),
+  )(
+    "rejects the $field $text after details $details",
+    ({ details, field, text }) => {
+      const links =
+        field === "notes" ? [{ title: "L", url: "/l.md", notes: text }] : [];
+      expect(() =>
+        generateLlmsText({
+          title: "T",
+          summary: "see [y][1]",
+          details,
+          sections: [{ title: field === "notes" ? "S" : text, links }],
+        }),
+      ).toThrow(
+        new TypeError(
+          `link in ${field} must not use a javascript:, data: or vbscript: scheme`,
+        ),
+      );
+    },
+  );
+
+  it("rejects a summary that opens and closes an HTML block before a definition", () => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        summary: "<!X x>[1]: javascript:alert(1)",
+      }),
+    ).toThrow(
+      new TypeError(
+        "link in summary must not use a javascript:, data: or vbscript: scheme",
+      ),
+    );
+  });
+
+  it.each([
+    [">", `${">".repeat(100_000)}[`],
+    ["1>", `${"1>".repeat(50_000)}a[`],
+  ])(
+    "checks a 100,000-character section title of %s in linear time",
+    (_, title) => {
+      const start = performance.now();
+      generateLlmsText({ title: "T", sections: [{ title, links: [] }] });
+      expect(performance.now() - start).toBeLessThan(500);
+    },
+  );
+
   it.each([
     ["]: after [", `[${"]:".repeat(50_000)}`],
     ["](", "](".repeat(50_000)],
