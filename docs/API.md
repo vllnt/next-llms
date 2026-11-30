@@ -36,7 +36,13 @@ Escaping and validation: line breaks in titles, summary and notes collapse to a
 space; `[`, `]` and `\` in link titles are backslash-escaped; whitespace, `(`,
 `)`, `<`, `>` and `\` in URLs are percent-encoded. A blank `title`, section
 title, link title or link `url`, or a `url` using `javascript:`, `data:` or
-`vbscript:`, throws a `TypeError`. `details` is free-form markdown and is
+`vbscript:`, throws a `TypeError`. So does a `url` that becomes one of those
+schemes once decoded: the check decodes character references (`&colon;`,
+`&#58;`, `&#x3A;`) and percent-escapes (`%3A`) layer by layer, as Markdown
+renderers do (a reference needs its `;`), and after each layer also as a browser
+reads an `href` (a numeric reference needs no `;`). It stops once the start of
+the URL fixes its scheme (`/`, `?`, `#` or another scheme's `:`), and a `url`
+still changing after 8 layers throws too. `details` is free-form markdown and is
 emitted unchanged.
 
 ### `LlmsConfig`
