@@ -1,6 +1,6 @@
 {
   "name": "@vllnt/next-llms",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Generate an llms.txt file and serve pages as Markdown from Next.js App Router route handlers, using Web-standard Request and Response and no dependencies.",
   "license": "MIT",
   "type": "module",

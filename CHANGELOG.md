@@ -4,7 +4,14 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.2] - 2026-11-30
+
+### Changed
+
+- Internal: the privacy check gives the same result on macOS as on Linux
+  (unsupported pattern forms are refused instead of silently missing), its
+  scripts run on macOS bash 3.2, and CI fails red on an invalid private-pattern
+  secret line. No effect on the published package.
 
 ### Fixed
 
@@ -20,21 +27,20 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   definition that can start a block (`[1]: javascript:...`), which were written
   out as-is. They throw a `TypeError` that starts with
   `link in {field} must not`; the rest of the text is still not escaped.
-  `details` stays raw Markdown, and raw HTML is still passed through. A `]:`
-  counts as a reference definition only where a block can start: at the start of
-  the summary, the only field written at the start of a line, or right after a
-  `>` in any field, because marked starts a new block after the `>` that closes
-  an HTML block (`<!X`, `<?`, `<![CDATA[`) left open by `details`, even mid-line
-  (both also after whitespace, `>` or list markers). So prose like
+  `details` stays raw Markdown, and raw HTML is still passed through. `]:` is
+  checked only in a field where a reference definition can start: the summary
+  when it starts with `[` (the only field written at the start of a line), or
+  any field where a `[` follows a `>`, because marked starts a new block after
+  the `>` that closes an HTML block (`<!X`, `<?`, `<![CDATA[`) left open by
+  `details`, even mid-line (both also after whitespace, `>` or list markers). In
+  such a field every `]:` is checked, so the summary
+  `[New] Guides [beta]: JavaScript: basics` throws. Prose like
   `Guides [beta]: JavaScript: basics` in any field, or
   `[Beta]: JavaScript: basics` as a title, section or link title, or notes, does
   not throw. The check reads each field once.
 - `generateLlmsText` collapses line breaks in linear time. A long run of spaces
   or tabs without a line break (100,000 characters took about 5 seconds) is now
   read once; the output is unchanged.
-- Privacy check: same result on macOS as on Linux (unsupported pattern forms are
-  refused instead of silently missing); scripts run on macOS bash 3.2; CI fails
-  red on an invalid private-pattern secret line.
 
 ## [0.1.1] - 2026-11-29
 
