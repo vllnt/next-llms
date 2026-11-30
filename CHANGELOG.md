@@ -14,6 +14,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   (`javascript%3A`); Markdown renderers and browsers decode these into a live
   link. Such URLs, and URLs nested more than 8 levels deep, throw their own
   `TypeError` messages.
+- `generateLlmsText` now applies the same check to Markdown links, images,
+  autolinks and reference definitions inside `title`, `summary`, section and
+  link titles and a link's `notes` (`[x](javascript:alert(1))`, `<data:...>`,
+  `[1]: javascript:...`), which were written out as-is. They throw a `TypeError`
+  that starts with `link in {field} must not`; the rest of the text is still not
+  escaped. `details` stays raw Markdown, and raw HTML is still passed through.
 
 ## [0.1.1] - 2026-11-29
 

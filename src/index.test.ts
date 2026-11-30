@@ -236,6 +236,228 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // A Markdown renderer turns links in notes into live links too: inline links
+  // and images (`](`), autolinks (`<`), with backslash escapes and references
+  // decoded in the destination.
+  it.each([
+    [
+      "see [x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    ["![x](data:text/html,x)", "use a javascript:, data: or vbscript: scheme"],
+    ["[x]( <VBScript:x>)", "use a javascript:, data: or vbscript: scheme"],
+    ["<javascript:alert(1)>", "use a javascript:, data: or vbscript: scheme"],
+    // A "]" right before "(" must still start the next link.
+    [
+      "<[x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "x<y [x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[a](b[c](data:text/html,x)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "<x]![i](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[x](<\u00A0javascript:x>)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[x](< javascript:alert(1)>)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      String.raw`[x](javascript\:alert(1))`,
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[a [b](javascript:x)](/ok.md)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[ok](/ok.md) [x](\tjavascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[x](&#10&#54;;avascript:alert(1))",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "<javascript&colon;alert(1)>",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "[x](javascript%3Aalert(1))",
+      "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    ],
+    [
+      "[x](javascript%2525252525252525253A)",
+      "nest character references or percent-escapes more than 8 levels deep",
+    ],
+  ])("rejects the unsafe link in notes %j", (notes, reason) => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        sections: [
+          { title: "S", links: [{ title: "L", url: "/l.md", notes }] },
+        ],
+      }),
+    ).toThrow(new TypeError(`link in notes must not ${reason}`));
+  });
+
+  it("keeps notes text and safe links in notes unchanged", () => {
+    const notes = [
+      "Never use javascript:alert(1) or data: URLs",
+      "See [docs](https://example.com/a_(b)) and <https://example.com>",
+      "![logo](/logo.png) & *more* `code` a < b > c",
+      "[x] (javascript:alert(1)) is not a link",
+      "[x](/docs/javascript&colon;x.md)",
+      "[ok]: https://example.com",
+      "a < data: b, and a <b> tag",
+    ];
+    const out = generateLlmsText({
+      title: "T",
+      sections: [
+        {
+          title: "S",
+          links: notes.map((note) => ({
+            title: "L",
+            url: "/l.md",
+            notes: note,
+          })),
+        },
+      ],
+    });
+
+    expect(out).toBe(
+      `# T\n\n## S\n\n${notes.map((note) => `- [L](/l.md): ${note}`).join("\n")}`,
+    );
+  });
+
+  // Titles and the summary are Markdown too: a link, image or autolink in them
+  // is as live as one in notes.
+  const FIELD_CONFIGS: [string, (text: string) => LlmsConfig][] = [
+    ["title", (text) => ({ title: text })],
+    ["summary", (text) => ({ title: "T", summary: text })],
+    [
+      "section title",
+      (text) => ({ title: "T", sections: [{ title: text, links: [] }] }),
+    ],
+    [
+      "link title",
+      (text) => ({
+        title: "T",
+        optional: [{ title: text, url: "/l.md" }],
+      }),
+    ],
+    [
+      "notes",
+      (text) => ({
+        title: "T",
+        optional: [{ title: "L", url: "/l.md", notes: text }],
+      }),
+    ],
+  ];
+
+  it.each(
+    FIELD_CONFIGS.flatMap(([field, config]) =>
+      [
+        [
+          "<javascript:alert(1)>",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "see [x](data:text/html,x)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "![x](&#10&#54;;avascript:alert(1))",
+          "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+        ],
+        [
+          "<javascript%2525252525252525253A>",
+          "nest character references or percent-escapes more than 8 levels deep",
+        ],
+        // A reference definition: `> [1]: ...` in the summary is a real one,
+        // and `[x][1]` in any field then links to it.
+        [
+          "[1]: javascript:alert(1)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "[1]:\tdata:text/html,x",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "[1]: JAVASCRIPT:alert(1)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        ["[1]: <VBScript:x>", "use a javascript:, data: or vbscript: scheme"],
+        [
+          "[1]: javascript&colon;alert(1)",
+          "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+        ],
+      ].map(([text = "", reason = ""]) => ({ field, text, config, reason })),
+    ),
+  )(
+    "rejects the unsafe link in the $field $text",
+    ({ field, text, config, reason }) => {
+      expect(() => generateLlmsText(config(text))).toThrow(
+        new TypeError(`link in ${field} must not ${reason}`),
+      );
+    },
+  );
+
+  it("keeps title, summary and section text and their safe links unchanged", () => {
+    const text =
+      "Use [docs](https://example.com) <https://example.com> a < data: b";
+    expect(
+      generateLlmsText({
+        title: text,
+        summary: text,
+        sections: [{ title: text, links: [] }],
+      }),
+    ).toBe(`# ${text}\n\n> ${text}\n\n## ${text}`);
+  });
+
+  it.each(["[ok]: https://example.com", "[ok]:\t</docs/a.md> see [x][ok]"])(
+    "keeps the safe reference definition %j in every field",
+    (text) => {
+      expect(
+        generateLlmsText({
+          title: text,
+          summary: text,
+          sections: [
+            {
+              title: text,
+              links: [{ title: text, url: "/l.md", notes: text }],
+            },
+          ],
+        }),
+      ).toBe(
+        `# ${text}\n\n> ${text}\n\n## ${text}\n\n- [${text.replaceAll(/[[\]]/g, String.raw`\$&`)}](/l.md): ${text}`,
+      );
+    },
+  );
+
+  it("passes raw HTML through unchanged; renderers must disable or sanitize it", () => {
+    const html = '<img src=x onerror="alert(1)">';
+    expect(
+      generateLlmsText({
+        title: html,
+        sections: [
+          { title: "S", links: [{ title: "L", url: "/l.md", notes: html }] },
+        ],
+      }),
+    ).toBe(`# ${html}\n\n## S\n\n- [L](/l.md): ${html}`);
+  });
+
   describe("randomized encodings (seeded)", () => {
     const pick = randomIndex(20_261_130);
 
