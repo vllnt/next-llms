@@ -19,7 +19,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   link titles and a link's `notes` (`[x](javascript:alert(1))`, `<data:...>`,
   `[1]: javascript:...`), which were written out as-is. They throw a `TypeError`
   that starts with `link in {field} must not`; the rest of the text is still not
-  escaped. `details` stays raw Markdown, and raw HTML is still passed through.
+  escaped. `details` stays raw Markdown, and raw HTML is still passed through. A
+  `]:` counts as a reference definition only when the field starts with `[`
+  (after optional whitespace, `>` or list markers), as Markdown reads one only
+  at the start of a line, so prose like `Guides [beta]: JavaScript: basics` does
+  not throw. The check reads each field once, so long fields stay fast.
 
 ## [0.1.1] - 2026-11-29
 

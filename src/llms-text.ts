@@ -32,14 +32,23 @@ const MAX_DECODE_PASSES = 8;
 const MAX_CODE_POINT = 1_114_111;
 const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
 /**
- * The start of a link destination inside a text field: after `](` (inline link
- * or image), after `]:` (reference definition, which `> [1]: url` in the
- * summary creates for the whole document), both also with a `<...>`
- * destination, or after a `<` that is not followed by a space (autolink), up
- * to the next `(`, `)`, `<` or `>`. The destination is read in a lookahead so a
- * `]` in it can still start the next match.
+ * A link destination inside a text field: after `](` (inline link or image),
+ * also with a `<...>` destination, or after a `<` that is not followed by a
+ * space (autolink), up to the next `(`, `)`, `<`, `>` or `]`. A destination
+ * stops at `]` so that `]` can start the next match and each character is read
+ * once; a literal `]` cannot be part of a URL scheme, so the scheme check sees
+ * all it needs.
  */
-const LINK_DESTINATION = /(?:\][(:]\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
+const LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))([^()<>\]]*)/g;
+/** LINK_DESTINATION, plus a destination after `]:` (reference definition). */
+const LINK_OR_DEFINITION_DESTINATION = /(?:\][(:]\s*<?\s*|<(?! ))([^()<>\]]*)/g;
+/**
+ * Text that can begin a reference definition: a `[` at the start, after only
+ * whitespace and blockquote or list markers. Markdown reads a definition only
+ * at the start of a line, so `> [1]: url` in the summary creates one for the
+ * whole document while `Guides [beta]: basics` is plain text.
+ */
+const DEFINITION_LINE_START = /^[\s>*+\-\d.)]*\[/;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
@@ -145,11 +154,15 @@ function renderUrl(url: unknown): string {
 
 /**
  * Return single-line `text` after checking each Markdown link, image,
- * autolink or reference definition in it like a link url; `label` names the field in the error.
+ * autolink or line-start reference definition in it like a link url; `label`
+ * names the field in the error.
  */
 function checkLinks(text: string, label: string): string {
+  const pattern = DEFINITION_LINE_START.test(text)
+    ? LINK_OR_DEFINITION_DESTINATION
+    : LINK_DESTINATION;
   // Check every match; the first unsafe one throws.
-  Array.from(text.matchAll(LINK_DESTINATION), ([, destination = ""]) => {
+  Array.from(text.matchAll(pattern), ([, destination = ""]) => {
     assertSafeScheme(destination.replaceAll(BACKSLASH_ESCAPE, "$1"), label);
   });
   return text;
@@ -189,8 +202,8 @@ function renderSection(section: LlmsSection): string {
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
  * nested more than 8 levels deep. The same applies to a Markdown link,
- * image, autolink or reference definition inside the title, summary, a section or link title, or
- * notes; `details` and raw HTML are not checked. Line breaks inside titles,
+ * image, autolink or line-start reference definition inside the title,
+ * summary, a section or link title, or notes; `details` and raw HTML are not checked. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
  * are percent-encoded, so values cannot inject Markdown structure.

@@ -226,8 +226,9 @@ pnpm test:coverage  # enforced 100% on covered files
   a `TypeError`, also when the scheme is written with character references
   (`javascript&colon;`, `&#10&#54;;avascript:`) or percent-escapes
   (`javascript%3A`), or is nested more than 8 levels deep. Markdown links,
-  images, autolinks and reference definitions (`[1]: url`) inside `title`, `summary`, section and link titles and
-  `notes` get the same check (also inside a code span or an unclosed link);
+  images, autolinks and reference definitions (`[1]: url` at the start of the
+  field, also after `>` or list markers) inside `title`, `summary`, section and
+  link titles and `notes` get the same check (also inside a code span or an unclosed link);
   the rest of the text is not escaped. `details` is raw Markdown and is not
   checked. Raw HTML in any field is passed through unchecked (a scheme check
   cannot stop `<img src=x onerror=...>`), so render `llms.txt` with HTML

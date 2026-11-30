@@ -446,6 +446,56 @@ describe("generateLlmsText", () => {
     },
   );
 
+  // Markdown reads a reference definition only at the start of a line; in the
+  // summary that is after `> `, and also after blockquote or list markers.
+  it.each(
+    FIELD_CONFIGS.flatMap(([field, config]) =>
+      [
+        "Guides [beta]: JavaScript: basics",
+        "Two formats [CSV, JSON]: data: rows",
+      ].map((text) => ({ field, text, config })),
+    ),
+  )(
+    "keeps the $field $text, where ]: is not at the line start",
+    ({ field, config, text }) => {
+      expect(generateLlmsText(config(text))).toContain(
+        field === "link title"
+          ? text.replaceAll(/[[\]]/g, String.raw`\$&`)
+          : text,
+      );
+    },
+  );
+
+  it.each([
+    "> [1]: javascript:alert(1)",
+    "- [1]: javascript:alert(1)",
+    "1. [1]: javascript:alert(1)",
+    "* > [1]: javascript:alert(1)",
+    "- [ ] [1]: javascript:alert(1)",
+    "[a\nb]: javascript:alert(1)",
+    String.raw`[a\]b]: javascript:alert(1)`,
+    '[1]: javascript:alert(1) "title"',
+  ])(
+    "rejects the reference definition %j at the summary line start",
+    (summary) => {
+      expect(() => generateLlmsText({ title: "T", summary })).toThrow(
+        new TypeError(
+          "link in summary must not use a javascript:, data: or vbscript: scheme",
+        ),
+      );
+    },
+  );
+
+  it.each([
+    ["]: after [", `[${"]:".repeat(50_000)}`],
+    ["](", "](".repeat(50_000)],
+    ["<", "<a".repeat(50_000)],
+  ])("checks a 100,000-character field of %s in linear time", (_, summary) => {
+    const start = performance.now();
+    generateLlmsText({ title: "T", summary });
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("passes raw HTML through unchanged; renderers must disable or sanitize it", () => {
     const html = '<img src=x onerror="alert(1)">';
     expect(
