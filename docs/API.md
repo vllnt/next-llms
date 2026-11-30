@@ -42,18 +42,23 @@ schemes once decoded: the check decodes character references (`&colon;`,
 renderers do (a reference needs its `;`), and after each layer also as a browser
 reads an `href` (a numeric reference needs no `;`). It stops once the start of
 the URL fixes its scheme (`/`, `?`, `#` or another scheme's `:`), and a `url`
-still changing after 8 layers throws too. Markdown links, images, autolinks and
-reference definitions (after `](` or `<`, and after `]:` where a block can
-start: at the start of the summary, the only field written at the start of a
-line, or after a `>` in any field, since marked starts a new block after the `>`
-that closes an HTML block left open by `details`, even mid-line; both also after
-whitespace, `>` or list markers) inside `title`, `summary`, section and link
-titles and `notes` get the same check, also inside a code span or an unclosed
-link, and throw `link in {field} must not ...`; the rest of the text is not
-escaped. `details` is free-form markdown and is emitted unchanged, without this
-check. Raw HTML in any field is passed through unchecked: a scheme check cannot
-stop `<img src=x onerror=...>`, so render the output with HTML disabled or
-sanitized.
+still changing after 8 layers throws too. Markdown links, images and autolinks
+(after `](` or `<`) inside `title`, `summary`, section and link titles and
+`notes` get the same check and throw `link in {field} must not ...`. So do
+reference definitions (after `]:`) in a field that can hold one: the summary
+when it starts with `[` (it is the only field written at the start of a line),
+or any field where a `[` follows a `>`, since marked starts a new block after
+the `>` that closes an HTML block left open by `details`, even mid-line (both
+also after whitespace, `>` or list markers). In such a field every `]:` is
+checked, not only the one at the start, so the summary
+`[New] Guides [beta]: JavaScript: basics` throws. Known false positives, text
+that is not a link but still throws: a match inside a code span or an unclosed
+link, a backslash-escaped link (`\[x](javascript:a)`), a `<` followed by a tab
+(only a space after `<` is skipped), and a `](` with no `[` before it. The rest
+of the text is not escaped. `details` is free-form markdown and is emitted
+unchanged, without this check. Raw HTML in any field is passed through
+unchecked: a scheme check cannot stop `<img src=x onerror=...>`, so render the
+output with HTML disabled or sanitized.
 
 ### `LlmsConfig`
 
