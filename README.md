@@ -226,8 +226,9 @@ pnpm test:coverage  # enforced 100% on covered files
   a `TypeError`, also when the scheme is written with character references
   (`javascript&colon;`, `&#10&#54;;avascript:`) or percent-escapes
   (`javascript%3A`), or is nested more than 8 levels deep. Markdown links,
-  images and autolinks inside `notes` get the same check; the rest of `notes`
-  is not escaped.
+  images and autolinks inside `notes` get the same check (also inside a code
+  span or an unclosed link); the rest of `notes` is not escaped. Raw HTML in
+  any field is not checked.
 - Successful responses default to **public caching**. For private or
   personalized content, pass `{ cacheControl: "private, no-store" }`;
   authorization alone does not disable caching.

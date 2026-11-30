@@ -43,8 +43,9 @@ renderers do (a reference needs its `;`), and after each layer also as a browser
 reads an `href` (a numeric reference needs no `;`). It stops once the start of
 the URL fixes its scheme (`/`, `?`, `#` or another scheme's `:`), and a `url`
 still changing after 8 layers throws too. Markdown links, images and autolinks
-inside `notes` (after `](` or `<`) get the same check; the rest of `notes` is
-not escaped. `details` is free-form markdown and is emitted unchanged.
+inside `notes` (after `](` or `<`) get the same check, also inside a code span
+or an unclosed link; the rest of `notes` is not escaped. Raw HTML in any field
+is not checked. `details` is free-form markdown and is emitted unchanged.
 
 ### `LlmsConfig`
 

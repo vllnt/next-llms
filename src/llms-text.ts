@@ -34,9 +34,10 @@ const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
 /**
  * The start of a link destination inside notes: after `](` (inline link or
  * image, also with a `<...>` destination) or after a `<` that is not followed by
- * a space (autolink), up to the next `(`, `)`, `<` or `>`.
+ * a space (autolink), up to the next `(`, `)`, `<` or `>`. The destination is
+ * read in a lookahead so a `]` in it can still start the next match.
  */
-const NOTES_LINK_DESTINATION = /(?:\]\(\s*<?|<(?! ))([^()<>]*)/g;
+const NOTES_LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 

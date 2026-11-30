@@ -247,6 +247,27 @@ describe("generateLlmsText", () => {
     ["![x](data:text/html,x)", "use a javascript:, data: or vbscript: scheme"],
     ["[x]( <VBScript:x>)", "use a javascript:, data: or vbscript: scheme"],
     ["<javascript:alert(1)>", "use a javascript:, data: or vbscript: scheme"],
+    // A "]" right before "(" must still start the next link.
+    [
+      "<[x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "x<y [x](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[a](b[c](data:text/html,x)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "<x]![i](javascript:alert(1))",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
+    [
+      "[x](<\u00A0javascript:x>)",
+      "use a javascript:, data: or vbscript: scheme",
+    ],
     [
       "[x](< javascript:alert(1)>)",
       "use a javascript:, data: or vbscript: scheme",
