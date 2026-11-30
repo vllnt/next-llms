@@ -4,33 +4,41 @@ const UNSAFE_URL_SCHEME = /^(?:javascript|data|vbscript):/i;
 /** UTF-16 code units U+0000 to U+0020 (controls and space), which browsers ignore inside a URL scheme. */
 const SCHEME_NOISE = /[^\u0021-\uFFFF]/g;
 /**
- * Encoded characters that a Markdown renderer, an HTML parser or a URL decoder
- * may turn back into characters: decimal and hex character references (the
- * `;` is optional in HTML), the only named references that decode to a
- * character that can change a scheme (`&colon;`, `&Tab;`, `&NewLine;`), plus
- * `&amp;` for double encoding, and percent-escapes.
+ * What a Markdown renderer or a URL decoder may turn back into characters, one
+ * layer per pass: decimal and hex character references with their `;` (as
+ * Markdown requires), the only named references that decode to a character
+ * that can change a scheme (`&colon;`, `&Tab;`, `&NewLine;`), `&amp;` for
+ * double encoding, and percent-escapes.
  */
-const ENCODED_CHARACTER =
-  /&#\d+;?|&#x[\da-f]+;?|&(?:amp|colon|newline|tab);|%[\da-f]{2}/gi;
+const RENDERER_ESCAPE =
+  /&#\d+;|&#x[\da-f]+;|&(?:amp|colon|newline|tab);|%[\da-f]{2}/gi;
+/**
+ * What a browser decodes once when it reads an `href` attribute: the same
+ * references, where a numeric one needs no `;`.
+ */
+const ATTRIBUTE_REFERENCE =
+  /&#\d+;?|&#x[\da-f]+;?|&(?:amp|colon|newline|tab);/gi;
+/** Text before the first possible escape; decoding never changes it. */
+const BEFORE_FIRST_ESCAPE = /[%&][\s\S]*$/u;
 const NAMED_REFERENCES: Readonly<Record<string, string>> = {
   "&amp;": "&",
   "&colon;": ":",
   "&newline;": "\n",
   "&tab;": "\t",
 };
-/** No real URL is encoded this many times over; a URL that still changes on the last pass is rejected. */
+/** No real URL nests escapes this deep; one that still changes after this many passes is rejected. */
 const MAX_DECODE_PASSES = 8;
 /** U+10FFFF; a larger character reference decodes to U+FFFD. */
 const MAX_CODE_POINT = 1_114_111;
 const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
 
-/** Decode one ENCODED_CHARACTER match. */
+/** Decode one RENDERER_ESCAPE or ATTRIBUTE_REFERENCE match. */
 function decodeCharacter(encoded: string): string {
   if (encoded.startsWith("%")) {
     return String.fromCodePoint(Number.parseInt(encoded.slice(1), 16));
   }
   if (!encoded.startsWith("&#")) {
-    // The pattern matches only names that NAMED_REFERENCES lists.
+    // The patterns match only names that NAMED_REFERENCES lists.
     return String(NAMED_REFERENCES[encoded.toLowerCase()]);
   }
   const hex = /^&#x/i.test(encoded);
@@ -39,16 +47,43 @@ function decodeCharacter(encoded: string): string {
   return code <= MAX_CODE_POINT ? String.fromCodePoint(code) : "\uFFFD";
 }
 
+function startsWithUnsafeScheme(text: string): boolean {
+  return UNSAFE_URL_SCHEME.test(text.replaceAll(SCHEME_NOISE, ""));
+}
+
 /**
- * Whether a URL starts with an unsafe scheme once every layer of character
- * references and percent-escapes is decoded and scheme noise is removed.
+ * Whether the scheme is already fixed: the text before the first escape holds
+ * `:`, `/`, `?` or `#`, and decoding never changes that text.
  */
-function hasUnsafeScheme(url: string, passesLeft = MAX_DECODE_PASSES): boolean {
-  const decoded = url.replaceAll(ENCODED_CHARACTER, decodeCharacter);
-  if (decoded === url) {
-    return UNSAFE_URL_SCHEME.test(url.replaceAll(SCHEME_NOISE, ""));
+function schemeIsSettled(text: string): boolean {
+  return /[#/:?]/u.test(
+    text.replace(BEFORE_FIRST_ESCAPE, "").replaceAll(SCHEME_NOISE, ""),
+  );
+}
+
+/**
+ * Why a URL that does not start with an unsafe scheme could still become one:
+ * `"encoded"` when some number of renderer passes, followed by the browser's
+ * attribute decoding, gives an unsafe scheme; `"too-deep"` when the text still
+ * changes after MAX_DECODE_PASSES passes; undefined when it is safe.
+ */
+function encodedSchemeProblem(
+  text: string,
+  passesLeft = MAX_DECODE_PASSES,
+): "encoded" | "too-deep" | undefined {
+  if (
+    startsWithUnsafeScheme(
+      text.replaceAll(ATTRIBUTE_REFERENCE, decodeCharacter),
+    )
+  ) {
+    return "encoded";
   }
-  return passesLeft <= 1 || hasUnsafeScheme(decoded, passesLeft - 1);
+  if (schemeIsSettled(text)) return undefined;
+  const decoded = text.replaceAll(RENDERER_ESCAPE, decodeCharacter);
+  if (decoded === text) return undefined;
+  return passesLeft > 0
+    ? encodedSchemeProblem(decoded, passesLeft - 1)
+    : "too-deep";
 }
 
 /** Percent-encode one character that would end a Markdown link destination. */
@@ -73,9 +108,20 @@ function requiredLine(value: unknown, label: string): string {
 
 function renderUrl(url: unknown): string {
   const text = requiredLine(url, "link url");
-  if (hasUnsafeScheme(text)) {
+  if (startsWithUnsafeScheme(text)) {
     throw new TypeError(
       "link url must not use a javascript:, data: or vbscript: scheme",
+    );
+  }
+  const problem = encodedSchemeProblem(text);
+  if (problem === "encoded") {
+    throw new TypeError(
+      "link url must not spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+    );
+  }
+  if (problem === "too-deep") {
+    throw new TypeError(
+      "link url must not nest character references or percent-escapes more than 8 levels deep",
     );
   }
   return text.replaceAll(/[\s()<>\\]/g, encodeUrlCharacter);
@@ -108,7 +154,8 @@ function renderSection(section: LlmsSection): string {
  * or `optional`) follows it.
  * @throws {TypeError} When a title or link URL is blank, or a URL uses a
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
- * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`). Line breaks inside titles,
+ * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
+ * nested more than 8 levels deep. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
  * are percent-encoded, so values cannot inject Markdown structure.

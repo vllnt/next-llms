@@ -8,6 +8,23 @@ import type {
 } from "./index.js";
 import { createMarkdownRoute, generateLlmsText } from "./index.js";
 
+/** Seeded generator: the same inputs on every run. */
+function randomIndex(seed: number): (size: number) => number {
+  let state = seed;
+  return (size) => {
+    state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return state % size;
+  };
+}
+
+function codeOf(character: string): number {
+  return character.codePointAt(0) ?? 0;
+}
+
+function hex(character: string): string {
+  return codeOf(character).toString(16);
+}
+
 describe("generateLlmsText", () => {
   it("renders a full manifest with summary, details, sections, and Optional", () => {
     const out = generateLlmsText({
@@ -131,9 +148,10 @@ describe("generateLlmsText", () => {
     );
   });
 
-  // Markdown renderers decode character references in link destinations, an
-  // HTML parser decodes them again in a raw href, and some renderers decode
-  // percent-escapes, so each form below can turn into a live unsafe scheme.
+  // Markdown renderers decode character references in link destinations (some
+  // renderers also decode percent-escapes, and a renderer may run more than
+  // once), and a browser decodes references again in a raw href, where a
+  // numeric one needs no ";". Each form below can turn into a live unsafe scheme.
   it.each([
     "javascript&colon;alert(1)",
     "&#106;avascript:alert(1)",
@@ -155,8 +173,16 @@ describe("generateLlmsText", () => {
     "javascript%2526%2358;alert(1)",
     "data&colon;text/html,x",
     "vbscript&#x3a;x",
-    // Encoded 10 layers deep: rejected once 8 decoding passes are used up.
-    "javascript%2525252525252525253Aalert(1)",
+    // A reference split by another one: the renderer decodes "&#54;" to "6",
+    // then the browser reads "&#106;".
+    "&#10&#54;;avascript:alert(1)",
+    "&#11&#56;;bscript:x",
+    "&#1&#48;&#54;;avascript:alert(1)",
+    "&#10&#54;;avascript&#38;#58alert(1)",
+    "&#10%36;avascript:alert(1)",
+    // A browser treats this as a relative path, but a renderer that decodes
+    // percent-escapes writes href="data:foo.md".
+    "data%3Afoo.md",
   ])("rejects the encoded unsafe URL %j", (url) => {
     expect(() =>
       generateLlmsText({
@@ -165,7 +191,25 @@ describe("generateLlmsText", () => {
       }),
     ).toThrow(
       new TypeError(
-        "link url must not use a javascript:, data: or vbscript: scheme",
+        "link url must not spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+      ),
+    );
+  });
+
+  it("rejects a URL that still decodes after 8 passes and has no fixed scheme", () => {
+    expect(() =>
+      generateLlmsText({
+        title: "T",
+        sections: [
+          {
+            title: "S",
+            links: [{ title: "L", url: "javascript%2525252525252525253A" }],
+          },
+        ],
+      }),
+    ).toThrow(
+      new TypeError(
+        "link url must not nest character references or percent-escapes more than 8 levels deep",
       ),
     );
   });
@@ -176,6 +220,7 @@ describe("generateLlmsText", () => {
       "/a?x=1&amp;y=2",
       "/docs/javascript&colon;x.md",
       "https://example.com/?next=javascript%3Ax",
+      "https://example.com/?q=%252525252525252525252541",
       "/p%2525q.md",
       "&#1114112;javascript:x",
     ];
@@ -189,6 +234,84 @@ describe("generateLlmsText", () => {
     expect(out).toBe(
       `# T\n\n## S\n\n${urls.map((url) => `- [L](${url})`).join("\n")}`,
     );
+  });
+
+  describe("randomized encodings (seeded)", () => {
+    const pick = randomIndex(20_261_130);
+
+    /** One layer a renderer decodes: references with ";" and percent-escapes. */
+    function rendererLayer(text: string): string {
+      return text.replaceAll(/[\s\S]/gu, (character) => {
+        const forms = [
+          character,
+          character,
+          `&#${String(codeOf(character))};`,
+          `&#x${hex(character)};`,
+          `%${hex(character).padStart(2, "0")}`,
+          character === ":" ? "&colon;" : character,
+          character === "&" ? "&amp;" : character,
+        ];
+        return forms[pick(forms.length)] ?? character;
+      });
+    }
+
+    /** The innermost layer, which only the browser decodes: no ";" needed. */
+    function browserLayer(scheme: string): string {
+      const noise = ["", "", "", "&Tab;", "&#9;", "&NewLine;"];
+      return scheme.replaceAll(/[\s\S]/gu, (character) => {
+        const forms = [character, `&#${String(codeOf(character))}`];
+        return `${noise[pick(noise.length)] ?? ""}${forms[pick(forms.length)] ?? character}`;
+      });
+    }
+
+    const unsafe = Array.from({ length: 3000 }, (_, index) => {
+      const [scheme = "", rest = ""] =
+        [
+          ["javascript:", "alert(1)"],
+          ["data:", "text/html,x"],
+          ["vbscript:", "x"],
+        ][index % 3] ?? [];
+      const layers = pick(4);
+      const encoded = Array.from({ length: layers }).reduce<string>(
+        (text) => rendererLayer(text),
+        browserLayer(scheme),
+      );
+      return `${encoded}${rest}`;
+    });
+
+    it("rejects every unsafe scheme hidden under random layers", () => {
+      const accepted = unsafe.filter((url) => {
+        try {
+          generateLlmsText({
+            title: "T",
+            sections: [{ title: "S", links: [{ title: "L", url }] }],
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      expect(accepted).toEqual([]);
+    });
+
+    it("keeps random safe URLs unchanged", () => {
+      const characters = "ab09&#;%=?xX";
+      const urls = Array.from({ length: 2000 }, (_, index) => {
+        const tail = Array.from({ length: 12 }, () =>
+          characters.charAt(pick(characters.length)),
+        ).join("");
+        return `${["docs", "/docs/", "https://example.com/"][index % 3] ?? ""}${tail}`;
+      });
+      const out = generateLlmsText({
+        title: "T",
+        sections: [
+          { title: "S", links: urls.map((url) => ({ title: "L", url })) },
+        ],
+      });
+      expect(out.split("\n").slice(4)).toEqual(
+        urls.map((url) => `- [L](${url})`),
+      );
+    });
   });
 
   it("ends the output with details' trailing newline only when no section follows", () => {
