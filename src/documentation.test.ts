@@ -339,7 +339,10 @@ function enclosingFunction(node: ts.Node): string {
   return node.parent ? enclosingFunction(node.parent) : "";
 }
 
-/** Second-argument string literals of every call to `name`. */
+/**
+ * Second-argument string literals of every call to `name`; a second argument
+ * that is the caller's own `label` parameter resolves to the caller's labels.
+ */
 function callLabels(all: ts.Node[], name: string): string[] {
   return all.flatMap((node) => {
     if (
@@ -350,7 +353,10 @@ function callLabels(all: ts.Node[], name: string): string[] {
       return [];
     }
     const label = node.arguments[1];
-    return label && ts.isStringLiteral(label) ? [label.text] : [];
+    if (label && ts.isStringLiteral(label)) return [label.text];
+    return label && ts.isIdentifier(label) && label.text === "label"
+      ? callLabels(all, enclosingFunction(node))
+      : [];
   });
 }
 
@@ -562,7 +568,7 @@ describe("agent-first documentation", () => {
               line.includes(`\`${body}\``),
           ),
     );
-    expect(messages).toHaveLength(10);
+    expect(messages).toHaveLength(22);
     expect(responses.map(([status]) => status).toSorted()).toEqual([400, 404]);
     expect(missingMessages).toEqual([]);
     expect(missingResponses).toEqual([]);

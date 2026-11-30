@@ -339,6 +339,78 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // Titles and the summary are Markdown too: a link, image or autolink in them
+  // is as live as one in notes.
+  const FIELD_CONFIGS: [string, (text: string) => LlmsConfig][] = [
+    ["title", (text) => ({ title: text })],
+    ["summary", (text) => ({ title: "T", summary: text })],
+    [
+      "section title",
+      (text) => ({ title: "T", sections: [{ title: text, links: [] }] }),
+    ],
+    [
+      "link title",
+      (text) => ({
+        title: "T",
+        optional: [{ title: text, url: "/l.md" }],
+      }),
+    ],
+  ];
+
+  it.each(
+    FIELD_CONFIGS.flatMap(([field, config]) =>
+      [
+        [
+          "<javascript:alert(1)>",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "see [x](data:text/html,x)",
+          "use a javascript:, data: or vbscript: scheme",
+        ],
+        [
+          "![x](&#10&#54;;avascript:alert(1))",
+          "spell a javascript:, data: or vbscript: scheme with character references or percent-escapes",
+        ],
+        [
+          "<javascript%2525252525252525253A>",
+          "nest character references or percent-escapes more than 8 levels deep",
+        ],
+      ].map(([text = "", reason = ""]) => ({ field, text, config, reason })),
+    ),
+  )(
+    "rejects the unsafe link in the $field $text",
+    ({ field, text, config, reason }) => {
+      expect(() => generateLlmsText(config(text))).toThrow(
+        new TypeError(`link in ${field} must not ${reason}`),
+      );
+    },
+  );
+
+  it("keeps title, summary and section text and their safe links unchanged", () => {
+    const text =
+      "Use [docs](https://example.com) <https://example.com> a < data: b";
+    expect(
+      generateLlmsText({
+        title: text,
+        summary: text,
+        sections: [{ title: text, links: [] }],
+      }),
+    ).toBe(`# ${text}\n\n> ${text}\n\n## ${text}`);
+  });
+
+  it("passes raw HTML through unchanged; renderers must disable or sanitize it", () => {
+    const html = '<img src=x onerror="alert(1)">';
+    expect(
+      generateLlmsText({
+        title: html,
+        sections: [
+          { title: "S", links: [{ title: "L", url: "/l.md", notes: html }] },
+        ],
+      }),
+    ).toBe(`# ${html}\n\n## S\n\n- [L](/l.md): ${html}`);
+  });
+
   describe("randomized encodings (seeded)", () => {
     const pick = randomIndex(20_261_130);
 

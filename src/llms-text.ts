@@ -32,12 +32,12 @@ const MAX_DECODE_PASSES = 8;
 const MAX_CODE_POINT = 1_114_111;
 const LINE_BREAKS = /\s*[\n\r\u2028\u2029]+\s*/g;
 /**
- * The start of a link destination inside notes: after `](` (inline link or
+ * The start of a link destination inside a text field: after `](` (inline link or
  * image, also with a `<...>` destination) or after a `<` that is not followed by
  * a space (autolink), up to the next `(`, `)`, `<` or `>`. The destination is
  * read in a lookahead so a `]` in it can still start the next match.
  */
-const NOTES_LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
+const LINK_DESTINATION = /(?:\]\(\s*<?\s*|<(?! ))(?=([^()<>]*))/g;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
 
@@ -141,31 +141,35 @@ function renderUrl(url: unknown): string {
   return text.replaceAll(/[\s()<>\\]/g, encodeUrlCharacter);
 }
 
-/** Single-line notes whose Markdown links pass the same scheme check as a link url. */
-function renderNotes(notes: string): string {
-  const text = singleLine(notes);
+/**
+ * Return single-line `text` after checking each Markdown link, image or
+ * autolink in it like a link url; `label` names the field in the error.
+ */
+function checkLinks(text: string, label: string): string {
   // Check every match; the first unsafe one throws.
-  Array.from(text.matchAll(NOTES_LINK_DESTINATION), ([, destination = ""]) => {
-    assertSafeScheme(
-      destination.replaceAll(BACKSLASH_ESCAPE, "$1"),
-      "link in notes",
-    );
+  Array.from(text.matchAll(LINK_DESTINATION), ([, destination = ""]) => {
+    assertSafeScheme(destination.replaceAll(BACKSLASH_ESCAPE, "$1"), label);
   });
   return text;
 }
 
 function renderLink(link: LlmsLink): string {
-  const title = requiredLine(link.title, "link title").replaceAll(
-    /[[\\\]]/g,
-    String.raw`\$&`,
-  );
+  const title = checkLinks(
+    requiredLine(link.title, "link title"),
+    "link in link title",
+  ).replaceAll(/[[\\\]]/g, String.raw`\$&`);
   const base = `- [${title}](${renderUrl(link.url)})`;
-  const notes = link.notes ? renderNotes(link.notes) : "";
+  const notes = link.notes
+    ? checkLinks(singleLine(link.notes), "link in notes")
+    : "";
   return notes ? `${base}: ${notes}` : base;
 }
 
 function renderSection(section: LlmsSection): string {
-  const heading = `## ${requiredLine(section.title, "section title")}`;
+  const heading = `## ${checkLinks(
+    requiredLine(section.title, "section title"),
+    "link in section title",
+  )}`;
   const links = section.links.map(renderLink).join("\n");
   return links ? `${heading}\n\n${links}` : heading;
 }
@@ -183,7 +187,8 @@ function renderSection(section: LlmsSection): string {
  * `javascript:`, `data:` or `vbscript:` scheme, also when written with
  * character references (`&colon;`, `&#58;`) or percent-escapes (`%3A`), or
  * nested more than 8 levels deep. The same applies to a Markdown link,
- * image or autolink inside `notes`. Line breaks inside titles,
+ * image or autolink inside the title, summary, a section or link title, or
+ * notes; `details` and raw HTML are not checked. Line breaks inside titles,
  * summaries and notes are collapsed to spaces, `[`, `]` and `\` in link titles
  * are backslash-escaped, and whitespace, `(`, `)`, `<`, `>` and `\` in URLs
  * are percent-encoded, so values cannot inject Markdown structure.
@@ -202,8 +207,10 @@ function renderSection(section: LlmsSection): string {
  */
 export function generateLlmsText(config: LlmsConfig): string {
   return [
-    `# ${requiredLine(config.title, "title")}`,
-    ...(config.summary ? [`> ${singleLine(config.summary)}`] : []),
+    `# ${checkLinks(requiredLine(config.title, "title"), "link in title")}`,
+    ...(config.summary
+      ? [`> ${checkLinks(singleLine(config.summary), "link in summary")}`]
+      : []),
     ...(config.details ? [config.details] : []),
     ...(config.sections ?? []).map(renderSection),
     ...(config.optional && config.optional.length > 0
