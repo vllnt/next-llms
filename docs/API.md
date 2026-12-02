@@ -33,31 +33,31 @@ a `details` that ends with one keeps it when no section follows it):
 5. A `## Optional` block, when `optional` is a non-empty array.
 
 Escaping and validation: line breaks in titles, summary and notes collapse to a
-space; `[`, `]` and `\` in link titles are backslash-escaped, except inside a
-code span between single backticks (`` `arr[0]` `` stays as written, since a
-code span shows backslashes literally) when the link title has no `<`; a `#` run
-that ends the title or a section title, after a space or as the whole title,
-gets a backslash (`Issue \#`), so Markdown does not drop it as a heading's
-closing sequence; whitespace, `(`, `)`, `<`, `>` and `\` in URLs are
-percent-encoded. A blank `title`, section title, link title or link `url`, or a
-`url` using `javascript:`, `data:` or `vbscript:`, throws a `TypeError`. So does
-a `url` that becomes one of those schemes once decoded: the check decodes
-character references (`&colon;`, `&#58;`, `&#x3A;`) and percent-escapes (`%3A`)
-layer by layer, as Markdown renderers do (a reference needs its `;`), and after
-each layer also as a browser reads an `href` (a numeric reference needs no `;`).
-It stops once the start of the URL fixes its scheme (`/`, `?`, `#` or another
-scheme's `:`), and a `url` still changing after 8 layers throws too. Markdown
-links, images and autolinks (after `](` or `<`) inside `title`, `summary`,
-section and link titles and `notes` get the same check and throw
-`link in {field} must not ...`. So do reference definitions (after `]:`) in a
-field that can hold one: the summary when it starts with `[` (it is the only
-field written at the start of a line), or any field where a `[` follows a `>`,
-since marked starts a new block after the `>` that closes an HTML block left
-open by `details`, even mid-line (both also after whitespace, `>` or list
-markers). In such a field every `]:` is checked, not only the one at the start,
-so the summary `[New] Guides [beta]: JavaScript: basics` throws. Known false
-positives, text that is not a link but still throws: a match inside a code span
-or an unclosed link, a backslash-escaped link (`\[x](javascript:a)`), a `<`
+space; `[`, `]` and `\` in link titles are backslash-escaped, also inside a code
+span: a `]` left there could end the link text and start a reference definition,
+so for link safety `` `arr[0]` `` shows as `` `arr\[0\]` `` (a code span shows
+backslashes literally); a `#` run that ends the title or a section title, after
+a space or as the whole title, gets a backslash (`Issue \#`), so Markdown does
+not drop it as a heading's closing sequence; whitespace, `(`, `)`, `<`, `>` and
+`\` in URLs are percent-encoded. A blank `title`, section title, link title or
+link `url`, or a `url` using `javascript:`, `data:` or `vbscript:`, throws a
+`TypeError`. So does a `url` that becomes one of those schemes once decoded: the
+check decodes character references (`&colon;`, `&#58;`, `&#x3A;`) and
+percent-escapes (`%3A`) layer by layer, as Markdown renderers do (a reference
+needs its `;`), and after each layer also as a browser reads an `href` (a
+numeric reference needs no `;`). It stops once the start of the URL fixes its
+scheme (`/`, `?`, `#` or another scheme's `:`), and a `url` still changing after
+8 layers throws too. Markdown links, images and autolinks (after `](` or `<`)
+inside `title`, `summary`, section and link titles and `notes` get the same
+check and throw `link in {field} must not ...`. So do reference definitions
+(after `]:`) in a field that can hold one: the summary when it starts with `[`
+(it is the only field written at the start of a line), or any field where a `[`
+follows a `>`, since marked starts a new block after the `>` that closes an HTML
+block left open by `details`, even mid-line (both also after whitespace, `>` or
+list markers). In such a field every `]:` is checked, not only the one at the
+start, so the summary `[New] Guides [beta]: JavaScript: basics` throws. Known
+false positives, text that is not a link but still throws: a match inside a code
+span or an unclosed link, a backslash-escaped link (`\[x](javascript:a)`), a `<`
 followed by a tab (only a space after `<` is skipped), and a `](` with no `[`
 before it. The rest of the text is not escaped. `details` is free-form markdown
 and is emitted unchanged, without this check. Raw HTML in any field is passed

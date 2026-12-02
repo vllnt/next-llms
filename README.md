@@ -221,8 +221,10 @@ pnpm test:coverage  # enforced 100% on covered files
 - Your resolver is the boundary — decide which slugs it may return. It receives
   only the slug, so check the request yourself for per-user access (see
   [Common tasks](#common-tasks)).
-- `generateLlmsText` escapes link titles (outside single-backtick code spans),
-  URLs and a `#` run that ends a heading, collapses line breaks, and
+- `generateLlmsText` escapes link titles, URLs and a `#` run that ends a
+  heading, and collapses line breaks. `[`, `]` and `\` in link titles are
+  escaped also inside code spans, for link safety, so `` `arr[0]` `` shows as
+  `` `arr\[0\]` ``. It
   rejects blank titles/URLs and `javascript:`, `data:` or `vbscript:` URLs with
   a `TypeError`, also when the scheme is written with character references
   (`javascript&colon;`, `&#10&#54;;avascript:`) or percent-escapes
