@@ -107,6 +107,125 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // A heading's closing sequence (` #` at the end) is dropped by Markdown, and
+  // `# #` is an empty H1; escaping the run's first `#` keeps the text.
+  it.each([
+    ["Issue #", String.raw`Issue \#`],
+    ["Tips ##", String.raw`Tips \##`],
+    ["#", String.raw`\#`],
+    ["a #\t#", "a #\t\\#"],
+  ])(
+    "keeps the trailing # of the title and section title %j",
+    (text, heading) => {
+      expect(
+        generateLlmsText({
+          sections: [{ links: [], title: text }],
+          title: text,
+        }),
+      ).toBe(`# ${heading}\n\n## ${heading}`);
+    },
+  );
+
+  it.each(["C#", "#tag", "Issue #1", "a # b"])(
+    "leaves the title %j, which has no closing sequence, unchanged",
+    (text) => {
+      expect(generateLlmsText({ title: text })).toBe(`# ${text}`);
+    },
+  );
+
+  // Brackets and backslashes are escaped inside code spans too: a `]` left
+  // as-is there can end the link text in some renderers, so the cost is that
+  // `arr[0]` shows as `arr\[0\]`.
+  it("escapes brackets and backslashes inside a code span in a link title", () => {
+    expect(
+      generateLlmsText({
+        sections: [
+          {
+            links: [{ title: "Use `arr[0]` at `C:\\d`", url: "/a" }],
+            title: "S",
+          },
+        ],
+        title: "T",
+      }),
+    ).toBe(String.raw`# T
+
+## S
+
+- [Use ${"`"}arr\[0\]${"`"} at ${"`"}C:\\d${"`"}](/a)`);
+  });
+
+  // Review PoC: with `]` unescaped inside a code span, the link title
+  // "`x]: javascript:...`" ends the link text and becomes a reference
+  // definition, which a `[`x]` in the title or notes then links to
+  // (commonmark and marked rendered href="javascript:alert(1)//...").
+  // Escaped, the `]:` stays inside the link text.
+  it.each<[string, LlmsConfig, string]>([
+    [
+      "the title",
+      {
+        sections: [
+          {
+            links: [{ title: "`x]: javascript:alert(1)//`", url: "/a" }],
+            title: "S",
+          },
+        ],
+        title: "Docs [`x]",
+      },
+      String.raw`# Docs [${"`"}x]
+
+## S
+
+- [${"`"}x\]: javascript:alert(1)//${"`"}](/a)`,
+    ],
+    [
+      "notes",
+      {
+        sections: [
+          {
+            links: [
+              { title: "`x]: &#106;avascript:alert(1)//`", url: "/a" },
+              { notes: "see [`x]", title: "Guide", url: "/g" },
+            ],
+            title: "S",
+          },
+        ],
+        title: "T",
+      },
+      String.raw`# T
+
+## S
+
+- [${"`"}x\]: &#106;avascript:alert(1)//${"`"}](/a)
+- [Guide](/g): see [${"`"}x]`,
+    ],
+  ])(
+    "keeps a code span in a link title from defining a reference used by %s",
+    (_, config, expected) => {
+      const out = generateLlmsText(config);
+      expect(out).toBe(expected);
+      // No `]` left unescaped before `:` in a link line, so no definition.
+      expect(out).not.toMatch(/^- \[.*[^\\]\]:/m);
+    },
+  );
+
+  it("still rejects an unsafe link written inside a code span in a link title", () => {
+    expect(() =>
+      generateLlmsText({
+        sections: [
+          {
+            links: [{ title: "`x](javascript:alert(1))`", url: "/a" }],
+            title: "S",
+          },
+        ],
+        title: "T",
+      }),
+    ).toThrow(
+      new TypeError(
+        "link in link title must not use a javascript:, data: or vbscript: scheme",
+      ),
+    );
+  });
+
   it("escapes brackets in link titles and encodes unsafe URL characters", () => {
     const out = generateLlmsText({
       title: "T",

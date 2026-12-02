@@ -15,6 +15,13 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `generateLlmsText` keeps a `#` run that ends a title or section title: it
+  writes `# Issue \#` instead of `# Issue #`, which Markdown renders as `Issue`
+  (the ` #` is read as the heading's closing sequence), and the title `#` no
+  longer renders an empty heading.
+- Docs: the README and `docs/API.md` say that `[`, `]` and `\` in link titles
+  are escaped inside code spans too, for link safety, so `` `arr[0]` `` shows as
+  `` `arr\[0\]` ``.
 - `generateLlmsText` now rejects a `javascript:`, `data:` or `vbscript:` link
   URL written with character references (`javascript&colon;`,
   `&#106;avascript:`, `&#10&#54;;avascript:`) or percent-escapes
