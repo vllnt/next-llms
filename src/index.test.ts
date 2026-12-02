@@ -107,6 +107,69 @@ describe("generateLlmsText", () => {
     );
   });
 
+  // A heading's closing sequence (` #` at the end) is dropped by Markdown, and
+  // `# #` is an empty H1; escaping the run's first `#` keeps the text.
+  it.each([
+    ["Issue #", String.raw`Issue \#`],
+    ["Tips ##", String.raw`Tips \##`],
+    ["#", String.raw`\#`],
+    ["a #\t#", "a #\t\\#"],
+  ])(
+    "keeps the trailing # of the title and section title %j",
+    (text, heading) => {
+      expect(
+        generateLlmsText({
+          sections: [{ links: [], title: text }],
+          title: text,
+        }),
+      ).toBe(`# ${heading}\n\n## ${heading}`);
+    },
+  );
+
+  it.each(["C#", "#tag", "Issue #1", "a # b"])(
+    "leaves the title %j, which has no closing sequence, unchanged",
+    (text) => {
+      expect(generateLlmsText({ title: text })).toBe(`# ${text}`);
+    },
+  );
+
+  // A code span shows backslashes literally and its brackets cannot end the
+  // link text, so only text outside complete single-backtick spans is escaped.
+  it.each([
+    ["Use `arr[0]` here", "Use `arr[0]` here"],
+    [String.raw`C:\p ${"`"}C:\d${"`"}`, String.raw`C:\\p ${"`"}C:\d${"`"}`],
+    ["x`]`y`[`z [w]", String.raw`x${"`]`"}y${"`[`"}z \[w\]`],
+    ["`unclosed [", String.raw`${"`"}unclosed \[`],
+    ["``a]`` b", String.raw`${"``"}a\]${"``"} b`],
+    ["`a``b` [c`", String.raw`${"`"}a${"``"}b${"`"} \[c${"`"}`],
+    ["<i>`[`</i>", String.raw`<i>${"`"}\[${"`"}</i>`],
+  ])("escapes the link title %j outside its code spans", (title, escaped) => {
+    expect(
+      generateLlmsText({
+        sections: [{ links: [{ title, url: "/a" }], title: "S" }],
+        title: "T",
+      }),
+    ).toBe(`# T\n\n## S\n\n- [${escaped}](/a)`);
+  });
+
+  it("still rejects an unsafe link written inside a code span in a link title", () => {
+    expect(() =>
+      generateLlmsText({
+        sections: [
+          {
+            links: [{ title: "`x](javascript:alert(1))`", url: "/a" }],
+            title: "S",
+          },
+        ],
+        title: "T",
+      }),
+    ).toThrow(
+      new TypeError(
+        "link in link title must not use a javascript:, data: or vbscript: scheme",
+      ),
+    );
+  });
+
   it("escapes brackets in link titles and encodes unsafe URL characters", () => {
     const out = generateLlmsText({
       title: "T",

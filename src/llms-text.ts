@@ -64,6 +64,15 @@ const DEFINITION_LINE_START = /^[\s>*+\-\d.)]*\[/;
 const RUN_BEFORE_BRACKET = /(?<![\s>*+\-\d.)])(?=([\s>*+\-\d.)]+))\1\[/g;
 /** A backslash escape, which a Markdown renderer removes in a link destination. */
 const BACKSLASH_ESCAPE = /\\([!-/:-@[-`{-~])/g;
+/** What a link title escapes: `[` and `]`, which could end the link text, and `\`. */
+const LINK_TITLE_SPECIAL = /[[\\\]]/g;
+/** A run of backticks; a code span opens and closes with runs of the same length. */
+const BACKTICK_RUN = /`+/g;
+/**
+ * An ATX heading's closing sequence: `#`s at the end, after a space or tab or
+ * as the whole text. Markdown drops it from the heading text.
+ */
+const CLOSING_SEQUENCE = /(^|[\t ])(#+)$/;
 
 /** Decode one RENDERER_ESCAPE or ATTRIBUTE_REFERENCE match. */
 function decodeCharacter(encoded: string): string {
@@ -201,11 +210,76 @@ function checkLinks(text: string, label: string, startsLine = false): string {
   return text;
 }
 
+/**
+ * Heading text that keeps a trailing `#` run: escaping its first `#` (`Issue \\#`)
+ * stops Markdown from reading the run as a closing sequence.
+ */
+function headingText(text: string): string {
+  return text.replace(CLOSING_SEQUENCE, String.raw`$1\$2`);
+}
+
+function escapeLinkTitleText(text: string): string {
+  return text.replaceAll(LINK_TITLE_SPECIAL, String.raw`\$&`);
+}
+
+/**
+ * For each backtick run (given by its length), the index of the run that closes
+ * it: the next run of the same length, if any.
+ */
+function closingRuns(lengths: readonly number[]): (number | undefined)[] {
+  const nextOfLength = new Map<number, number>();
+  return lengths
+    .map((length, index) => ({ index, length }))
+    .reverse()
+    .map(({ index, length }) => {
+      const partner = nextOfLength.get(length);
+      nextOfLength.set(length, index);
+      return partner;
+    })
+    .reverse();
+}
+
+/**
+ * Backslash-escape `[`, `]` and `\` in a link title, except inside a code span
+ * between single backticks with no other backtick in it (`` `arr[0]` ``): a
+ * renderer shows a backslash there literally, and a bracket there cannot end
+ * the link text. Runs pair as CommonMark pairs them, each with the next run of
+ * the same length; every backslash outside a span is escaped, so none escapes a
+ * backtick. A title with `<` is escaped everywhere, because an autolink or HTML
+ * tag takes precedence over a code span.
+ */
+function escapeLinkTitle(title: string): string {
+  if (title.includes("<")) return escapeLinkTitleText(title);
+  const runs = Array.from(title.matchAll(BACKTICK_RUN), (match) => ({
+    end: match.index + match[0].length,
+    length: match[0].length,
+    start: match.index,
+  }));
+  const partners = closingRuns(runs.map(({ length }) => length));
+  const { escaped, from } = runs.reduce(
+    (scan, open, index) => {
+      const partner = partners[index];
+      // A run inside a span, or one that closes nothing, is plain text.
+      if (index < scan.next || partner === undefined) return scan;
+      const close = runs[partner];
+      if (!close || partner !== index + 1 || open.length !== 1) {
+        return { ...scan, next: partner + 1 };
+      }
+      return {
+        escaped: `${scan.escaped}${escapeLinkTitleText(title.slice(scan.from, open.start))}${title.slice(open.start, close.end)}`,
+        from: close.end,
+        next: partner + 1,
+      };
+    },
+    { escaped: "", from: 0, next: 0 },
+  );
+  return escaped + escapeLinkTitleText(title.slice(from));
+}
+
 function renderLink(link: LlmsLink): string {
-  const title = checkLinks(
-    requiredLine(link.title, "link title"),
-    "link in link title",
-  ).replaceAll(/[[\\\]]/g, String.raw`\$&`);
+  const title = escapeLinkTitle(
+    checkLinks(requiredLine(link.title, "link title"), "link in link title"),
+  );
   const base = `- [${title}](${renderUrl(link.url)})`;
   const notes = link.notes
     ? checkLinks(singleLine(link.notes), "link in notes")
@@ -214,9 +288,11 @@ function renderLink(link: LlmsLink): string {
 }
 
 function renderSection(section: LlmsSection): string {
-  const heading = `## ${checkLinks(
-    requiredLine(section.title, "section title"),
-    "link in section title",
+  const heading = `## ${headingText(
+    checkLinks(
+      requiredLine(section.title, "section title"),
+      "link in section title",
+    ),
   )}`;
   const links = section.links.map(renderLink).join("\n");
   return links ? `${heading}\n\n${links}` : heading;
@@ -239,7 +315,9 @@ function renderSection(section: LlmsSection): string {
  * and to a reference definition that starts the summary or follows a `>`
  * (which can close an HTML block); `details` and raw HTML are not checked.
  * Line breaks inside titles, summaries and notes are collapsed to spaces, `[`,
- * `]` and `\` in link titles are backslash-escaped, and whitespace, `(`, `)`,
+ * `]` and `\` in link titles are backslash-escaped outside single-backtick code
+ * spans, a trailing `#` run in a title or section title is backslash-escaped so
+ * it stays heading text, and whitespace, `(`, `)`,
  * `<`, `>` and `\` in URLs are percent-encoded, so values cannot inject
  * Markdown structure.
  * @see https://llmstxt.org
@@ -257,7 +335,7 @@ function renderSection(section: LlmsSection): string {
  */
 export function generateLlmsText(config: LlmsConfig): string {
   return [
-    `# ${checkLinks(requiredLine(config.title, "title"), "link in title")}`,
+    `# ${headingText(checkLinks(requiredLine(config.title, "title"), "link in title"))}`,
     ...(config.summary
       ? [`> ${checkLinks(singleLine(config.summary), "link in summary", true)}`]
       : []),
