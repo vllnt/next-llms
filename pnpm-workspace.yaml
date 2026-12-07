@@ -12,13 +12,13 @@ allowBuilds:
 # via @vllnt/eslint-config). minimatch: @convex-dev/eslint-plugin pins
 # typescript-eslint ~8.58, which asks for minimatch ^10. deepmerge-ts:
 # eslint-plugin-functional. handlebars: eslint-plugin-boundaries 5. Removing any
-# one of these brings back a `pnpm audit` advisory. The minimatch range is the
-# advisory range (GHSA-g3hv-75wg-m249), so the minimatch 3 used by
-# eslint-plugin-react and eslint-plugin-jsx-a11y is untouched.
+# one of these brings back a `pnpm audit` advisory. The minimatch range covers
+# the advisory ranges (GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w), so the minimatch 3
+# used by eslint-plugin-react and eslint-plugin-jsx-a11y is untouched.
 overrides:
-  "minimatch@>=7.0.0 <11.0.1": 11.0.9
+  "minimatch@>=7.0.0 <11.0.10": ^11.0.10
   "deepmerge-ts@<8.0.0": 8.0.2
   "handlebars@<4.7.10": 4.7.10
-  # cross-spawn (GHSA-ghv9-86vm-4v8m, via eslint) and ws (GHSA-37g9-w4hg-h9qr, via convex, which pins 8.21.0) are dev and CI only; remove each when the lockfile has no version below the fix.
-  "cross-spawn@<7.1.0": ^7.1.0
+  # cross-spawn (GHSA-ghv9-86vm-4v8m, GHSA-w3gc-668g-rf8f, via eslint) and ws (GHSA-37g9-w4hg-h9qr, via convex, which pins 8.21.0) are dev and CI only; remove each when the lockfile has no version below the fix.
+  "cross-spawn@<7.1.1": ^7.1.1
   "ws@>=8.0.0 <8.23.0": ^8.23.0
