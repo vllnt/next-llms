@@ -12,9 +12,9 @@ allowBuilds:
 # via @vllnt/eslint-config). minimatch: @convex-dev/eslint-plugin pins
 # typescript-eslint ~8.58, which asks for minimatch ^10. deepmerge-ts:
 # eslint-plugin-functional. handlebars: eslint-plugin-boundaries 5. Removing any
-# one of these brings back a `pnpm audit` advisory. The minimatch range is the
-# advisory ranges (GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w), so the minimatch 3 used by
-# eslint-plugin-react and eslint-plugin-jsx-a11y is untouched.
+# one of these brings back a `pnpm audit` advisory. The minimatch range covers
+# the advisory ranges (GHSA-g3hv-75wg-m249, GHSA-3924-r96c-gp9w), so the minimatch 3
+# used by eslint-plugin-react and eslint-plugin-jsx-a11y is untouched.
 overrides:
   "minimatch@>=7.0.0 <11.0.10": ^11.0.10
   "deepmerge-ts@<8.0.0": 8.0.2
