@@ -1,4 +1,3 @@
-/* eslint-disable perfectionist/sort-object-types -- published types: members keep their documented order (title first), and reordering would change the emitted .d.ts; per-line disables do not work here because perfectionist re-sorts the members around a disabled one */
 /**
  * A single link entry in an `llms.txt` section — rendered as
  * `- [title](url): notes`.
@@ -9,6 +8,7 @@ export type LlmsLink = {
   /** Absolute or root-relative URL. */
   url: string;
   /** Optional one-line description shown after the link. */
+  // eslint-disable-next-line perfectionist/sort-object-types -- published type: members keep their documented order (title first); reordering would change the emitted .d.ts
   notes?: string;
 };
 
@@ -19,9 +19,11 @@ export type LlmsSection = {
   /** Section heading, rendered as `## {title}`. */
   title: string;
   /** Links listed under the section. */
+  // eslint-disable-next-line perfectionist/sort-object-types -- published type: members keep their documented order (title first); reordering would change the emitted .d.ts
   links: LlmsLink[];
 };
 
+/* eslint-disable perfectionist/sort-object-types -- published type: members keep their documented order (title first) and reordering would change the emitted .d.ts; one-line disables cannot work here because the rule re-sorts the members around a disabled one (fix pending in @vllnt/eslint-config: partitionByComment) */
 /**
  * Input for {@link generateLlmsText} — the `llms.txt` index manifest.
  *
