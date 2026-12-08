@@ -13,7 +13,7 @@ const PLAIN_TEXT_HEADERS = {
  * then strip a trailing lowercase `.md` from the last raw segment, then
  * URL-decode each segment. `/docs/intro.md` → `["docs", "intro"]`; `/` → `[]`.
  *
- * Returns `null` when the path cannot name a page safely: malformed
+ * Returns `undefined` when the path cannot name a page: malformed
  * percent-encoding, a segment left empty by stripping `.md` (`/docs/.md`), or a
  * decoded segment that is `.`, `..`, or contains `/`, `\` or a NUL byte (so a
  * resolver that maps slugs to files is never handed a traversal sequence such
@@ -21,7 +21,7 @@ const PLAIN_TEXT_HEADERS = {
  * including `%2E` forms, so a dot segment reaches this check only when
  * stripping `.md` leaves one (`/docs/...md`, `/docs/%2E%2E.md`).
  */
-function pathnameToSlug(pathname: string): string[] | null {
+function pathnameToSlug(pathname: string): string[] | undefined {
   const segments = pathname.split("/").filter((segment) => segment.length > 0);
   const last = segments.at(-1);
   if (last?.endsWith(".md")) {
@@ -30,10 +30,10 @@ function pathnameToSlug(pathname: string): string[] | null {
   try {
     const slug = segments.map((segment) => decodeURIComponent(segment));
     return slug.some((segment) => /^\.{0,2}$|[\0/\\]/.test(segment))
-      ? null
+      ? undefined
       : slug;
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -85,7 +85,7 @@ export function createMarkdownRoute(
 
   return async (request: Request): Promise<Response> => {
     const slug = pathnameToSlug(new URL(request.url).pathname);
-    if (slug === null) {
+    if (slug === undefined) {
       return new Response("Bad Request", {
         headers: PLAIN_TEXT_HEADERS,
         status: 400,

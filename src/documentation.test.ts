@@ -133,17 +133,17 @@ const SOURCE_FILES = [
 ];
 
 type CodeBlock = {
-  language: string;
   code: string;
-  start: number;
   end: number;
+  language: string;
+  start: number;
 };
 
 type PackageJson = {
   description: string;
-  keywords: string[];
-  files: string[];
   exports: unknown;
+  files: string[];
+  keywords: string[];
   type: string;
 };
 

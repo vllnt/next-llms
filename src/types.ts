@@ -8,6 +8,7 @@ export type LlmsLink = {
   /** Absolute or root-relative URL. */
   url: string;
   /** Optional one-line description shown after the link. */
+  // eslint-disable-next-line perfectionist/sort-object-types -- published type: members keep their documented order (title first); reordering would change the emitted .d.ts
   notes?: string;
 };
 
@@ -18,9 +19,11 @@ export type LlmsSection = {
   /** Section heading, rendered as `## {title}`. */
   title: string;
   /** Links listed under the section. */
+  // eslint-disable-next-line perfectionist/sort-object-types -- published type: members keep their documented order (title first); reordering would change the emitted .d.ts
   links: LlmsLink[];
 };
 
+/* eslint-disable perfectionist/sort-object-types -- published type: members keep their documented order (title first) and reordering would change the emitted .d.ts; one-line disables cannot work here because the rule re-sorts the members around a disabled one (fix pending in @vllnt/eslint-config: partitionByComment) */
 /**
  * Input for {@link generateLlmsText} — the `llms.txt` index manifest.
  *
@@ -41,6 +44,7 @@ export type LlmsConfig = {
    */
   optional?: LlmsLink[];
 };
+/* eslint-enable perfectionist/sort-object-types */
 
 /**
  * Maps a route slug to its markdown content, or `null` if there is no page for
@@ -50,6 +54,7 @@ export type LlmsConfig = {
  */
 export type MarkdownResolver = (
   slug: string[],
+  // eslint-disable-next-line perfectionist/sort-union-types -- published type: reordering the union would change the emitted .d.ts
 ) => string | null | Promise<string | null>;
 
 /**

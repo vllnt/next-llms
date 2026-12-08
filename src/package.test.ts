@@ -8,7 +8,7 @@ import * as api from "./index.js";
 
 /**
  * Files every published tarball must contain. `dist/` is not built before
- * tests run in CI, so it is allowed here but not required.
+ * tests run in CI, so this file allows it but does not require it.
  * `scripts/check-package-contents.sh` runs a broader allowlist check at publish.
  */
 const REQUIRED = [

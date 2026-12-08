@@ -48,16 +48,17 @@ over Web-standard `Request` / `Response` / `URL`.
   the package is positioned for Next.js but coupled to nothing.
 - **`null` is the not-found sentinel.** `MarkdownResolver` returns `string` for
   content (an empty string is still content → `200`) or `null` for "no page" →
-  `404`. This is an explicit, type-level distinction, so `unicorn/no-null` is
-  disabled for `src/**` (the sentinel is the public contract).
+  `404`. This is an explicit, type-level distinction and the public contract;
+  internal helpers use `undefined`, and tests that return `null` from a resolver
+  carry a reasoned `unicorn/no-null` disable.
 - **Two pure functions, no shared state.** `generateLlmsText` is a deterministic
   string builder; `createMarkdownRoute` is a factory closing over the resolver +
   options. Nothing is global, so the package is trivially testable and
   tree-shakeable.
-- **Semantic public-API ordering.** The `nodejs` ESLint preset is app-tuned;
-  `eslint.config.js` disables `perfectionist/sort-*` for `src/**` (public-API
-  member order is semantic — `title` first), exempts HTTP header literal keys
-  from `naming-convention`, and exempts TSDoc from prose linting.
+- **Semantic public-API ordering.** Public type members keep their documented
+  order (`title` first). `src/types.ts` holds the only block disable of
+  `perfectionist/sort-object-types`, with its reason; everything else follows
+  the `nodejs` preset with no local overrides.
 - **100% coverage is BLOCKING.** `vitest.config.mts` thresholds (statements,
   branches, functions, lines) are 100 over the three source files; CI runs
   `pnpm test:coverage`. Adding a source file to the coverage `include` without a
@@ -79,6 +80,15 @@ over Web-standard `Request` / `Response` / `URL`.
   type-checked and run against a fresh build.
 - `.prettierrc.json` sets `proseWrap: preserve` for `README.md` only, so the
   one-line `## Links` bullets and vllnt footer stay exactly as written.
+
+## Foundation
+
+This package follows @vllnt/typescript and @vllnt/eslint-config strictly. Never
+turn off a tsconfig flag, add a local rule override or ignore, or use an inline
+eslint config to get green. A disable comment is for one line, names the rule
+and gives a reason (`// eslint-disable-next-line <rule> -- <why>`). If a rule is
+wrong, fix it in @vllnt/eslint-config. `pnpm lint` and `pnpm typecheck` pass
+with zero warnings.
 
 ## Repository policy
 
