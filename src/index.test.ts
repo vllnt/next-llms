@@ -17,7 +17,7 @@ function randomIndex(seed: number): (size: number) => number {
   };
 }
 
-/** The line-break collapse before it was made linear, as a reference. */
+/** The line-break collapse from before the linear rewrite, kept as a reference. */
 function collapseLikeOriginal(value: string): string {
   return value.replaceAll(/\s*[\n\r\u2028\u2029]+\s*/g, " ").trim();
 }
@@ -33,23 +33,23 @@ function hex(character: string): string {
 describe("generateLlmsText", () => {
   it("renders a full manifest with summary, details, sections, and Optional", () => {
     const out = generateLlmsText({
-      title: "Acme Docs",
-      summary: "Everything an agent needs to use Acme.",
       details: "Acme is a widget API.",
+      optional: [{ title: "Changelog", url: "/changelog.md" }],
       sections: [
         {
-          title: "Docs",
           links: [
             {
+              notes: "Start here",
               title: "Quickstart",
               url: "/docs/quickstart.md",
-              notes: "Start here",
             },
             { title: "Reference", url: "/docs/reference.md" },
           ],
+          title: "Docs",
         },
       ],
-      optional: [{ title: "Changelog", url: "/changelog.md" }],
+      summary: "Everything an agent needs to use Acme.",
+      title: "Acme Docs",
     });
 
     expect(out).toBe(
@@ -70,32 +70,32 @@ describe("generateLlmsText", () => {
   it("renders a section heading with no links when the link list is empty", () => {
     expect(
       generateLlmsText({
+        sections: [{ links: [], title: "Empty" }],
         title: "T",
-        sections: [{ title: "Empty", links: [] }],
       }),
     ).toBe("# T\n\n## Empty");
   });
 
   it("omits the Optional section when optional is an empty array", () => {
-    expect(generateLlmsText({ title: "T", optional: [] })).toBe("# T");
+    expect(generateLlmsText({ optional: [], title: "T" })).toBe("# T");
   });
 
   it("collapses line breaks so values cannot inject headings or links", () => {
     const out = generateLlmsText({
-      title: "Site\n## Injected",
-      summary: "line one\r\n# Heading",
       sections: [
         {
-          title: "Docs\n## Fake",
           links: [
             {
+              notes: "ok\n- [evil](https://evil.test)",
               title: "A\nB",
               url: "/a.md",
-              notes: "ok\n- [evil](https://evil.test)",
             },
           ],
+          title: "Docs\n## Fake",
         },
       ],
+      summary: "line one\r\n# Heading",
+      title: "Site\n## Injected",
     });
 
     expect(out).toBe(
@@ -228,17 +228,17 @@ describe("generateLlmsText", () => {
 
   it("escapes brackets in link titles and encodes unsafe URL characters", () => {
     const out = generateLlmsText({
-      title: "T",
       sections: [
         {
-          title: "S",
           links: [
             { title: String.raw`a]b[c\d`, url: "/x y/(z)<q>.md" },
             { title: "B", url: "/p%20q.md" },
             { title: "C", url: String.raw`/a\b.md` },
           ],
+          title: "S",
         },
       ],
+      title: "T",
     });
 
     expect(out).toBe(
@@ -262,8 +262,8 @@ describe("generateLlmsText", () => {
   ])("rejects the unsafe URL %j", (url) => {
     expect(() =>
       generateLlmsText({
+        sections: [{ links: [{ title: "L", url }], title: "S" }],
         title: "T",
-        sections: [{ title: "S", links: [{ title: "L", url }] }],
       }),
     ).toThrow(
       new TypeError(
@@ -310,8 +310,8 @@ describe("generateLlmsText", () => {
   ])("rejects the encoded unsafe URL %j", (url) => {
     expect(() =>
       generateLlmsText({
+        sections: [{ links: [{ title: "L", url }], title: "S" }],
         title: "T",
-        sections: [{ title: "S", links: [{ title: "L", url }] }],
       }),
     ).toThrow(
       new TypeError(
@@ -323,13 +323,13 @@ describe("generateLlmsText", () => {
   it("rejects a URL that still decodes after 8 passes and has no fixed scheme", () => {
     expect(() =>
       generateLlmsText({
-        title: "T",
         sections: [
           {
-            title: "S",
             links: [{ title: "L", url: "javascript%2525252525252525253A" }],
+            title: "S",
           },
         ],
+        title: "T",
       }),
     ).toThrow(
       new TypeError(
@@ -349,10 +349,10 @@ describe("generateLlmsText", () => {
       "&#1114112;javascript:x",
     ];
     const out = generateLlmsText({
-      title: "T",
       sections: [
-        { title: "S", links: urls.map((url) => ({ title: "L", url })) },
+        { links: urls.map((url) => ({ title: "L", url })), title: "S" },
       ],
+      title: "T",
     });
 
     expect(out).toBe(
@@ -427,10 +427,10 @@ describe("generateLlmsText", () => {
   ])("rejects the unsafe link in notes %j", (notes, reason) => {
     expect(() =>
       generateLlmsText({
-        title: "T",
         sections: [
-          { title: "S", links: [{ title: "L", url: "/l.md", notes }] },
+          { links: [{ notes, title: "L", url: "/l.md" }], title: "S" },
         ],
+        title: "T",
       }),
     ).toThrow(new TypeError(`link in notes must not ${reason}`));
   });
@@ -446,17 +446,17 @@ describe("generateLlmsText", () => {
       "a < data: b, and a <b> tag",
     ];
     const out = generateLlmsText({
-      title: "T",
       sections: [
         {
-          title: "S",
           links: notes.map((note) => ({
+            notes: note,
             title: "L",
             url: "/l.md",
-            notes: note,
           })),
+          title: "S",
         },
       ],
+      title: "T",
     });
 
     expect(out).toBe(
@@ -468,23 +468,23 @@ describe("generateLlmsText", () => {
   // is as live as one in notes.
   const FIELD_CONFIGS: [string, (text: string) => LlmsConfig][] = [
     ["title", (text) => ({ title: text })],
-    ["summary", (text) => ({ title: "T", summary: text })],
+    ["summary", (text) => ({ summary: text, title: "T" })],
     [
       "section title",
-      (text) => ({ title: "T", sections: [{ title: text, links: [] }] }),
+      (text) => ({ sections: [{ links: [], title: text }], title: "T" }),
     ],
     [
       "link title",
       (text) => ({
-        title: "T",
         optional: [{ title: text, url: "/l.md" }],
+        title: "T",
       }),
     ],
     [
       "notes",
       (text) => ({
+        optional: [{ notes: text, title: "L", url: "/l.md" }],
         title: "T",
-        optional: [{ title: "L", url: "/l.md", notes: text }],
       }),
     ],
   ];
@@ -508,11 +508,11 @@ describe("generateLlmsText", () => {
           "<javascript%2525252525252525253A>",
           "nest character references or percent-escapes more than 8 levels deep",
         ],
-      ].map(([text = "", reason = ""]) => ({ field, text, config, reason })),
+      ].map(([text = "", reason = ""]) => ({ config, field, reason, text })),
     ),
   )(
     "rejects the unsafe link in the $field $text",
-    ({ field, text, config, reason }) => {
+    ({ config, field, reason, text }) => {
       expect(() => generateLlmsText(config(text))).toThrow(
         new TypeError(`link in ${field} must not ${reason}`),
       );
@@ -524,9 +524,9 @@ describe("generateLlmsText", () => {
       "Use [docs](https://example.com) <https://example.com> a < data: b";
     expect(
       generateLlmsText({
-        title: text,
+        sections: [{ links: [], title: text }],
         summary: text,
-        sections: [{ title: text, links: [] }],
+        title: text,
       }),
     ).toBe(`# ${text}\n\n> ${text}\n\n## ${text}`);
   });
@@ -536,14 +536,14 @@ describe("generateLlmsText", () => {
     (text) => {
       expect(
         generateLlmsText({
-          title: text,
-          summary: text,
           sections: [
             {
+              links: [{ notes: text, title: text, url: "/l.md" }],
               title: text,
-              links: [{ title: text, url: "/l.md", notes: text }],
             },
           ],
+          summary: text,
+          title: text,
         }),
       ).toBe(
         `# ${text}\n\n> ${text}\n\n## ${text}\n\n- [${text.replaceAll(/[[\]]/g, String.raw`\$&`)}](/l.md): ${text}`,
@@ -558,11 +558,11 @@ describe("generateLlmsText", () => {
       [
         "Guides [beta]: JavaScript: basics",
         "Two formats [CSV, JSON]: data: rows",
-      ].map((text) => ({ field, text, config })),
+      ].map((text) => ({ config, field, text })),
     ),
   )(
     "keeps the $field $text, where ]: is not at the line start",
-    ({ field, config, text }) => {
+    ({ config, field, text }) => {
       expect(generateLlmsText(config(text))).toContain(
         field === "link title"
           ? text.replaceAll(/[[\]]/g, String.raw`\$&`)
@@ -589,7 +589,7 @@ describe("generateLlmsText", () => {
   ])(
     "rejects the reference definition %j at the summary line start",
     (summary) => {
-      expect(() => generateLlmsText({ title: "T", summary })).toThrow(
+      expect(() => generateLlmsText({ summary, title: "T" })).toThrow(
         new TypeError(
           "link in summary must not use a javascript:, data: or vbscript: scheme",
         ),
@@ -600,8 +600,8 @@ describe("generateLlmsText", () => {
   it("rejects an encoded reference definition in the summary", () => {
     expect(() =>
       generateLlmsText({
-        title: "T",
         summary: "[1]: javascript&colon;alert(1)",
+        title: "T",
       }),
     ).toThrow(
       new TypeError(
@@ -610,7 +610,7 @@ describe("generateLlmsText", () => {
     );
   });
 
-  // Only the summary line can hold a reference definition: titles are
+  // The summary line is the one place a reference definition can sit: titles are
   // headings, link titles are escaped inside `[...]`, and notes follow
   // `- [title](url): `, so `]:` there is plain text.
   it.each(
@@ -620,9 +620,9 @@ describe("generateLlmsText", () => {
           "[Beta]: JavaScript: basics",
           "[1]: javascript:alert(1)",
           "[1]:\tdata:text/html,x",
-        ].map((text) => ({ field, text, config })),
+        ].map((text) => ({ config, field, text })),
     ),
-  )("writes the $field $text as text", ({ field, config, text }) => {
+  )("writes the $field $text as text", ({ config, field, text }) => {
     expect(generateLlmsText(config(text))).toContain(
       field === "link title"
         ? text.replaceAll(/[[\]]/g, String.raw`\$&`)
@@ -653,13 +653,13 @@ describe("generateLlmsText", () => {
     "rejects the $field $text after details $details",
     ({ details, field, text }) => {
       const links =
-        field === "notes" ? [{ title: "L", url: "/l.md", notes: text }] : [];
+        field === "notes" ? [{ notes: text, title: "L", url: "/l.md" }] : [];
       expect(() =>
         generateLlmsText({
-          title: "T",
-          summary: "see [y][1]",
           details,
-          sections: [{ title: field === "notes" ? "S" : text, links }],
+          sections: [{ links, title: field === "notes" ? "S" : text }],
+          summary: "see [y][1]",
+          title: "T",
         }),
       ).toThrow(
         new TypeError(
@@ -672,8 +672,8 @@ describe("generateLlmsText", () => {
   it("rejects a summary that opens and closes an HTML block before a definition", () => {
     expect(() =>
       generateLlmsText({
-        title: "T",
         summary: "<!X x>[1]: javascript:alert(1)",
+        title: "T",
       }),
     ).toThrow(
       new TypeError(
@@ -689,7 +689,7 @@ describe("generateLlmsText", () => {
     "checks a 100,000-character section title of %s in linear time",
     (_, title) => {
       const start = performance.now();
-      generateLlmsText({ title: "T", sections: [{ title, links: [] }] });
+      generateLlmsText({ sections: [{ links: [], title }], title: "T" });
       expect(performance.now() - start).toBeLessThan(500);
     },
   );
@@ -700,7 +700,7 @@ describe("generateLlmsText", () => {
     ["]:%2 after [", `[${"]:%2".repeat(25_000)}`],
   ])("checks a 100,000-character field of %s in linear time", (_, summary) => {
     const start = performance.now();
-    generateLlmsText({ title: "T", summary });
+    generateLlmsText({ summary, title: "T" });
     expect(performance.now() - start).toBeLessThan(500);
   });
 
@@ -711,7 +711,7 @@ describe("generateLlmsText", () => {
     "keeps a 100,000-character run of %s without a line break, in linear time",
     (_, text) => {
       const start = performance.now();
-      const out = generateLlmsText({ title: text, summary: text });
+      const out = generateLlmsText({ summary: text, title: text });
       expect(performance.now() - start).toBeLessThan(500);
       expect(out).toBe(`# ${text}\n\n> ${text}`);
     },
@@ -728,7 +728,7 @@ describe("generateLlmsText", () => {
     );
     expect(
       texts.map((text) =>
-        generateLlmsText({ title: `t${text}`, summary: `s${text}` }),
+        generateLlmsText({ summary: `s${text}`, title: `t${text}` }),
       ),
     ).toEqual(
       texts.map(
@@ -742,10 +742,10 @@ describe("generateLlmsText", () => {
     const html = '<img src=x onerror="alert(1)">';
     expect(
       generateLlmsText({
-        title: html,
         sections: [
-          { title: "S", links: [{ title: "L", url: "/l.md", notes: html }] },
+          { links: [{ notes: html, title: "L", url: "/l.md" }], title: "S" },
         ],
+        title: html,
       }),
     ).toBe(`# ${html}\n\n## S\n\n- [L](/l.md): ${html}`);
   });
@@ -797,8 +797,8 @@ describe("generateLlmsText", () => {
       const accepted = unsafe.filter((url) => {
         try {
           generateLlmsText({
+            sections: [{ links: [{ title: "L", url }], title: "S" }],
             title: "T",
-            sections: [{ title: "S", links: [{ title: "L", url }] }],
           });
           return true;
         } catch {
@@ -817,10 +817,10 @@ describe("generateLlmsText", () => {
         return `${["docs", "/docs/", "https://example.com/"][index % 3] ?? ""}${tail}`;
       });
       const out = generateLlmsText({
-        title: "T",
         sections: [
-          { title: "S", links: urls.map((url) => ({ title: "L", url })) },
+          { links: urls.map((url) => ({ title: "L", url })), title: "S" },
         ],
+        title: "T",
       });
       expect(out.split("\n").slice(4)).toEqual(
         urls.map((url) => `- [L](${url})`),
@@ -830,43 +830,43 @@ describe("generateLlmsText", () => {
 
   it("ends the output with details' trailing newline only when no section follows", () => {
     const link = { title: "L", url: "/l.md" };
-    expect(generateLlmsText({ title: "T", details: "Prose\n" })).toBe(
+    expect(generateLlmsText({ details: "Prose\n", title: "T" })).toBe(
       "# T\n\nProse\n",
     );
     expect(
-      generateLlmsText({ title: "T", details: "Prose\n", optional: [link] }),
+      generateLlmsText({ details: "Prose\n", optional: [link], title: "T" }),
     ).toBe("# T\n\nProse\n\n\n## Optional\n\n- [L](/l.md)");
   });
 
   it("omits empty summary, details and notes, and whitespace-only notes", () => {
     expect(
       generateLlmsText({
-        title: "T",
-        summary: "",
         details: "",
         sections: [
           {
-            title: "S",
             links: [
-              { title: "A", url: "/a.md", notes: "" },
-              { title: "B", url: "/b.md", notes: " \n\t " },
+              { notes: "", title: "A", url: "/a.md" },
+              { notes: " \n\t ", title: "B", url: "/b.md" },
             ],
+            title: "S",
           },
         ],
+        summary: "",
+        title: "T",
       }),
     ).toBe("# T\n\n## S\n\n- [A](/a.md)\n- [B](/b.md)");
   });
 
   it("renders a whitespace-only summary as an empty blockquote line", () => {
-    expect(generateLlmsText({ title: "T", summary: " \n " })).toBe("# T\n\n> ");
+    expect(generateLlmsText({ summary: " \n ", title: "T" })).toBe("# T\n\n> ");
   });
 
   it("inserts details as-is, without escaping, even when only whitespace", () => {
     const raw = "## Raw\n- [x](javascript:alert(1))";
-    expect(generateLlmsText({ title: "T", details: raw })).toBe(
+    expect(generateLlmsText({ details: raw, title: "T" })).toBe(
       `# T\n\n${raw}`,
     );
-    expect(generateLlmsText({ title: "T", details: "   " })).toBe("# T\n\n   ");
+    expect(generateLlmsText({ details: "   ", title: "T" })).toBe("# T\n\n   ");
   });
 
   it.each([
@@ -874,20 +874,21 @@ describe("generateLlmsText", () => {
     [
       "section title must be a non-empty string",
       {
+        sections: [{ links: [], title: undefined as unknown as string }],
         title: "T",
-        sections: [{ title: undefined as unknown as string, links: [] }],
       },
     ],
     [
       "link title must be a non-empty string",
       {
-        title: "T",
+        // eslint-disable-next-line unicorn/no-null -- the test passes null the way an untyped JavaScript caller can
         optional: [{ title: null as unknown as string, url: "/l.md" }],
+        title: "T",
       },
     ],
     [
       "link url must be a non-empty string",
-      { title: "T", optional: [{ title: "L", url: 7 as unknown as string }] },
+      { optional: [{ title: "L", url: 7 as unknown as string }], title: "T" },
     ],
   ])("throws %j for a non-string value", (message, config) => {
     expect(() => generateLlmsText(config)).toThrow(new TypeError(message));
@@ -896,8 +897,8 @@ describe("generateLlmsText", () => {
   it("throws a TypeError for input that does not match the types", () => {
     expect(() =>
       generateLlmsText({
-        title: "T",
         sections: [{ title: "S" } as unknown as LlmsSection],
+        title: "T",
       }),
     ).toThrow(
       new TypeError("Cannot read properties of undefined (reading 'map')"),
@@ -914,16 +915,16 @@ describe("generateLlmsText", () => {
     );
     expect(() => generateLlmsText({ title: "  \n " })).toThrow(TypeError);
     expect(() =>
-      generateLlmsText({ title: "T", sections: [{ title: "", links: [] }] }),
+      generateLlmsText({ sections: [{ links: [], title: "" }], title: "T" }),
     ).toThrow(new TypeError("section title must be a non-empty string"));
     expect(() =>
       generateLlmsText({
-        title: "T",
         optional: [{ ...link, title: " " }],
+        title: "T",
       }),
     ).toThrow(new TypeError("link title must be a non-empty string"));
     expect(() =>
-      generateLlmsText({ title: "T", optional: [{ ...link, url: "" }] }),
+      generateLlmsText({ optional: [{ ...link, url: "" }], title: "T" }),
     ).toThrow(new TypeError("link url must be a non-empty string"));
   });
 });
@@ -946,6 +947,7 @@ describe("createMarkdownRoute", () => {
   });
 
   it("returns 404 plain text when the resolver returns null", async () => {
+    // eslint-disable-next-line unicorn/no-null -- null is the resolver's documented not-found result
     const handler = createMarkdownRoute(() => null);
     const response = await handler(new Request("https://site.test/missing.md"));
 
@@ -1057,6 +1059,7 @@ describe("createMarkdownRoute", () => {
     const ok = await createMarkdownRoute(() => "x")(
       new Request("https://site.test/a"),
     );
+    // eslint-disable-next-line unicorn/no-null -- null is the resolver's documented not-found result
     const missing = await createMarkdownRoute(() => null)(
       new Request("https://site.test/a"),
     );
@@ -1066,6 +1069,7 @@ describe("createMarkdownRoute", () => {
   });
 
   it("sends plain text with nosniff and no Cache-Control on 400 and 404", async () => {
+    // eslint-disable-next-line unicorn/no-null -- null is the resolver's documented not-found result
     const handler = createMarkdownRoute(() => null);
     const responses = await Promise.all([
       handler(new Request("https://site.test/missing.md")),
@@ -1146,6 +1150,7 @@ describe("createMarkdownRoute", () => {
 
   it("throws a TypeError at creation when options is null", () => {
     expect(() =>
+      // eslint-disable-next-line unicorn/no-null -- the test passes null the way an untyped JavaScript caller can
       createMarkdownRoute(() => "x", null as unknown as MarkdownRouteOptions),
     ).toThrow(
       new TypeError("Cannot read properties of null (reading 'cacheControl')"),

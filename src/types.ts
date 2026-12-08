@@ -1,3 +1,4 @@
+/* eslint-disable perfectionist/sort-object-types -- published types: members keep their documented order (title first), and reordering would change the emitted .d.ts; per-line disables do not work here because perfectionist re-sorts the members around a disabled one */
 /**
  * A single link entry in an `llms.txt` section — rendered as
  * `- [title](url): notes`.
@@ -41,6 +42,7 @@ export type LlmsConfig = {
    */
   optional?: LlmsLink[];
 };
+/* eslint-enable perfectionist/sort-object-types */
 
 /**
  * Maps a route slug to its markdown content, or `null` if there is no page for
@@ -50,6 +52,7 @@ export type LlmsConfig = {
  */
 export type MarkdownResolver = (
   slug: string[],
+  // eslint-disable-next-line perfectionist/sort-union-types -- published type: reordering the union would change the emitted .d.ts
 ) => string | null | Promise<string | null>;
 
 /**

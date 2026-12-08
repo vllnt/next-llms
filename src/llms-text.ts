@@ -26,7 +26,7 @@ const NAMED_REFERENCES: Readonly<Record<string, string>> = {
   "&newline;": "\n",
   "&tab;": "\t",
 };
-/** No real URL nests escapes this deep; one that still changes after this many passes is rejected. */
+/** No real URL nests escapes this deep; a URL that still changes after 8 passes is rejected. */
 const MAX_DECODE_PASSES = 8;
 /** U+10FFFF; a larger character reference decodes to U+FFFD. */
 const MAX_CODE_POINT = 1_114_111;
@@ -103,7 +103,7 @@ function schemeIsSettled(text: string): boolean {
  * Why a URL that does not start with an unsafe scheme could still become one:
  * `"encoded"` when some number of renderer passes, followed by the browser's
  * attribute decoding, gives an unsafe scheme; `"too-deep"` when the text still
- * changes after MAX_DECODE_PASSES passes; undefined when it is safe.
+ * changes after MAX_DECODE_PASSES passes; undefined when the text is safe.
  */
 function encodedSchemeProblem(
   text: string,
